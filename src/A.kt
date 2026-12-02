@@ -28,7 +28,7 @@ object A {
     val line27 = "A 27"
     val line28 = "A 28"
     val line29 = "A 29"
-    val line30 = "A 30"
+    val line30 = "A 30 changed on base"
     val line31 = "A 31"
     val line32 = "A 32"
     val line33 = "A 33"
