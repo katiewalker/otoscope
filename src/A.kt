@@ -30,7 +30,7 @@ object A {
     val line29 = "A 29"
     val line30 = "A 30 changed on base"
     val line31 = "A 31"
-    val line32 = "A 32"
+    val line32 = "A 32 changed on CL after merge"
     val line33 = "A 33"
     val line34 = "A 34"
     val line35 = "A 35"
