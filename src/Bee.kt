@@ -1,4 +1,4 @@
-object B {
+object Bee {
     val line1 = "B 1"
     val line2 = "B 2"
     val line3 = "B 3"
