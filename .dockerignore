@@ -1,0 +1,6 @@
+**/node_modules
+**/build
+**/dist
+.gradle
+.git
+web/src/api/schema.d.ts
