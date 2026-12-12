@@ -12,7 +12,7 @@ Code review for GitHub pull requests.
 | --- | --- |
 | `backend/` | Kotlin + Ktor. |
 | `web/` | React + Vite. |
-| `Dockerfile`, `fly.toml` | One image: the backend also serves the web app's files. Deployed to Fly.io (Sydney) from `main`. |
+| `Dockerfile`, `fly.toml` | One image: the backend also serves the web app's files. Deployed to Fly.io (Singapore) from `main`. |
 
 ## Running locally
 
