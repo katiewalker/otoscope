@@ -9,47 +9,37 @@ import otoscope.api.model.Person
 import otoscope.github.graphql.ViewerQuery
 
 /**
- * GitHub's GraphQL API, with requests sent through [http].
+ * GitHub's GraphQL API, called with a user's access token. Nothing is cached, so losing
+ * access on GitHub takes effect on the next call. Throws [NotSignedIn] if GitHub rejects
+ * the token.
  *
  * ```
- * val graphql = gitHubGraphQL(http)
- * val viewer = graphql.queryAs(token, ViewerQuery()).viewer
+ * val github = GitHubApi(http)
+ * val me: Person = github.viewer(accessToken).person
  * ```
  */
-fun gitHubGraphQL(http: HttpClient): ApolloClient =
-    ApolloClient.Builder().serverUrl("https://api.github.com/graphql").httpEngine(KtorHttpEngine(http)).build()
+class GitHubApi(http: HttpClient) {
+    private val apollo = ApolloClient.Builder()
+        .serverUrl("https://api.github.com/graphql")
+        .httpEngine(KtorHttpEngine(http))
+        .build()
 
-/** Runs [query] as the owner of [token]. Throws [NotSignedIn] if GitHub rejects the token. */
-suspend fun <D : Query.Data> ApolloClient.queryAs(token: String, query: Query<D>): D {
-    val response = query(query).addHttpHeader("Authorization", "Bearer $token").execute()
-    response.exception?.let { e ->
-        if (e is ApolloHttpException && e.statusCode == 401) throw NotSignedIn("GitHub rejected the token")
-        throw e
-    }
-    if (!response.errors.isNullOrEmpty()) error("GitHub GraphQL errors: ${response.errors!!.joinToString { it.message }}")
-    return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
-}
+    /** The token's owner: their GitHub user ID, and how to show them. */
+    data class Viewer(val id: Long, val person: Person)
 
-/**
- * GitHub's API, called as the signed-in user. Nothing is cached, so losing access
- * on GitHub takes effect on the next call.
- *
- * ```
- * val me: Person = github.viewer(userId)
- * ```
- */
-class GitHubApi(private val auth: GitHubAuth, private val graphql: ApolloClient) {
-    suspend fun viewer(userId: Long): Person {
-        val viewer = query(userId, ViewerQuery()).viewer
-        return Person(username = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl)
+    suspend fun viewer(accessToken: String): Viewer {
+        val viewer = query(accessToken, ViewerQuery()).viewer
+        val id = checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
+        return Viewer(id, Person(username = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl))
     }
 
-    private suspend fun <D : Query.Data> query(userId: Long, query: Query<D>): D =
-        try {
-            graphql.queryAs(auth.accessToken(userId).accessToken, query)
-        } catch (e: NotSignedIn) {
-            // GitHub no longer accepts the token: the user revoked otoscope, or it was reset.
-            auth.forget(userId)
+    private suspend fun <D : Query.Data> query(accessToken: String, query: Query<D>): D {
+        val response = apollo.query(query).addHttpHeader("Authorization", "Bearer $accessToken").execute()
+        response.exception?.let { e ->
+            if (e is ApolloHttpException && e.statusCode == 401) throw NotSignedIn("GitHub rejected the token")
             throw e
         }
+        if (!response.errors.isNullOrEmpty()) error("GitHub GraphQL errors: ${response.errors!!.joinToString { it.message }}")
+        return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
+    }
 }
