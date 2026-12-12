@@ -1,8 +1,12 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     kotlin("jvm") version "2.3.21"
     kotlin("plugin.serialization") version "2.3.21"
     id("io.ktor.plugin") version "3.6.2"
     id("org.openapi.generator") version "7.28.0"
+    id("com.apollographql.apollo") version "4.4.4"
 }
 
 repositories { mavenCentral() }
@@ -28,6 +32,34 @@ openApiGenerate {
 sourceSets.main { kotlin.srcDir(apiModels.map { it.dir("src/main/kotlin") }) }
 tasks.compileKotlin { dependsOn(tasks.openApiGenerate) }
 
+// GitHub's GraphQL schema, from the @octokit/graphql-schema npm package, checked against its published SHA-1.
+val githubSchemaVersion = "16.0.0"
+val githubSchemaSha1 = "875150649a29e7609cd3ad5419c70b109225f596"
+val githubSchemaDir = layout.buildDirectory.dir("github-schema")
+val downloadGitHubSchema by tasks.registering {
+    val out = githubSchemaDir.map { it.file("schema.graphqls") }
+    outputs.file(out)
+    inputs.property("version", githubSchemaVersion)
+    doLast {
+        val url = "https://registry.npmjs.org/@octokit/graphql-schema/-/graphql-schema-$githubSchemaVersion.tgz"
+        val bytes = URI(url).toURL().readBytes()
+        val sha1 = MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
+        check(sha1 == githubSchemaSha1) { "SHA-1 of $url is $sha1, expected $githubSchemaSha1" }
+        val tgz = temporaryDir.resolve("schema.tgz").apply { writeBytes(bytes) }
+        val schema = tarTree(resources.gzip(tgz)).matching { include("package/schema.graphql") }.singleFile
+        schema.copyTo(out.get().asFile, overwrite = true)
+    }
+}
+
+apollo {
+    service("github") {
+        packageName.set("otoscope.github.graphql")
+        srcDir("src/main/graphql/otoscope")
+        schemaFiles.from(downloadGitHubSchema)
+        mapScalar("URI", "kotlin.String")
+    }
+}
+
 dependencies {
     implementation("io.ktor:ktor-server-core")
     implementation("io.ktor:ktor-server-netty")
@@ -39,6 +71,9 @@ dependencies {
     implementation("io.ktor:ktor-client-core")
     implementation("io.ktor:ktor-client-cio")
     implementation("io.ktor:ktor-client-content-negotiation")
+    implementation("com.apollographql.apollo:apollo-runtime:4.4.4")
+    // Apollo sends its requests through our Ktor HttpClient, so tests can fake GitHub in one place.
+    implementation("com.apollographql.ktor:apollo-engine-ktor:0.1.1")
     implementation("ch.qos.logback:logback-classic:1.5.18")
     testImplementation("io.ktor:ktor-server-test-host")
     testImplementation("io.ktor:ktor-client-mock")
