@@ -9,8 +9,6 @@ plugins {
     id("com.apollographql.apollo") version "4.4.4"
 }
 
-repositories { mavenCentral() }
-
 kotlin { jvmToolchain(21) }
 
 application { mainClass.set("otoscope.MainKt") }
