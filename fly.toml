@@ -1,4 +1,3 @@
-# otoscope on Fly.io: one machine in Singapore (Fly is closing Sydney), with a volume for the token file (next PR) and repo copies (M2).
 app = "otoscope"
 primary_region = "sin"
 
