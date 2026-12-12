@@ -3,9 +3,9 @@ import type { ChangeListSummary } from './api/client'
 import { activityText, groupChangeLists, matchesSearch } from './viewModels'
 
 const cl = (n: number, over: Partial<ChangeListSummary> = {}): ChangeListSummary => ({
-  changeList: { owner: 'katiewalker', repo: 'otoscope', changeListNumber: n },
+  changeList: { owner: 'acme', repo: 'widgets', changeListNumber: n },
   title: `CL ${n}`,
-  author: { username: 'katiewalker-agent', name: 'Agent Smith', avatarUrl: '' },
+  author: { username: 'sam-author', name: 'Sam Ortega', avatarUrl: '' },
   reason: 'NOT_REVIEWED_YET',
   lastActivity: { kind: 'OPENED', at: '2026-12-01T00:00:00Z' },
   additions: 1, deletions: 1, changedFiles: 1,
@@ -15,7 +15,7 @@ const cl = (n: number, over: Partial<ChangeListSummary> = {}): ChangeListSummary
 describe('matchesSearch', () => {
   const c = cl(1, { title: 'Retry failed uploads' })
   it.each([
-    ['', true], ['RETRY', true], ['katiewalker/otos', true], ['agent', true], ['smith', true], ['nope', false],
+    ['', true], ['RETRY', true], ['acme/wid', true], ['sam-a', true], ['ortega', true], ['nope', false],
   ])('%s -> %s', (q, want) => expect(matchesSearch(c, q)).toBe(want))
 })
 

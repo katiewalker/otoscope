@@ -13,14 +13,14 @@ class SummarizeTest {
 
     private fun facts(
         number: Int = 1,
-        author: String = "katiewalker-agent",
+        author: String = "sam-author",
         lastReview: ChangeListFacts.Review? = null,
         latestCommit: ChangeListFacts.CommitPoint? = ChangeListFacts.CommitPoint("c1", t(-1)),
         requested: Boolean = false,
         requestedAt: List<Instant> = emptyList(),
         replies: List<Instant> = emptyList(),
     ) = ChangeListFacts(
-        ref = ChangeListRef("katiewalker", "otoscope", number),
+        ref = ChangeListRef("acme", "widgets", number),
         title = "CL $number",
         author = Person(username = author, avatarUrl = "https://example.com/a.png"),
         openedAt = t(0),
@@ -88,9 +88,9 @@ class SummarizeTest {
             facts(number = 1),                                                                       // opened t0
             facts(number = 2, latestCommit = ChangeListFacts.CommitPoint("c2", t(9))),               // pushed t9
             facts(number = 3, lastReview = ChangeListFacts.Review(t(2), "c1")),                      // waiting
-            facts(number = 4, author = "KatieWalker"),                                               // own CL
+            facts(number = 4, author = "Rin-Reviewer"),                                              // own CL
             facts(number = 5, lastReview = ChangeListFacts.Review(t(2), "c1"), replies = listOf(t(5))), // replied t5
-        ), login = "katiewalker")
+        ), login = "rin-reviewer")
         assertEquals(listOf(2, 5, 1), list.map { it.changeList.changeListNumber })
     }
 }
