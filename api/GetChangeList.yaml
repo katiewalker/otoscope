@@ -1,13 +1,13 @@
 # GetChangeList: everything the review screen needs to open a change list. Referenced from otoscope.yaml.
 path:
-  post:
+  get:
     operationId: GetChangeList
     summary: Gets everything the review screen needs to open a change list.
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema: { $ref: '#/schemas/GetChangeListRequest' }
+    description: The query parameters name the CL, as the fields of a ChangeListRef.
+    parameters:
+      - { name: owner, in: query, required: true, schema: { type: string } }
+      - { name: repo, in: query, required: true, schema: { type: string } }
+      - { name: changeListNumber, in: query, required: true, schema: { type: integer, format: int32 } }
     responses:
       '200':
         description: OK
@@ -18,11 +18,6 @@ path:
       '404': { $ref: 'otoscope.yaml#/components/responses/NotFound' }
 
 schemas:
-  GetChangeListRequest:
-    type: object
-    required: [changeList]
-    properties:
-      changeList: { $ref: 'otoscope.yaml#/components/schemas/ChangeListRef' }
   GetChangeListResponse:
     type: object
     required: [summary, descriptionHtml]

@@ -16,7 +16,6 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.header
 import io.ktor.server.request.path
-import io.ktor.server.request.receive
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
@@ -32,14 +31,15 @@ import io.ktor.server.sessions.cookie
 import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
 import io.ktor.server.sessions.set
+import io.ktor.server.util.getOrFail
 import io.ktor.utils.io.toByteArray
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
+import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Error
-import otoscope.api.model.GetChangeListRequest
 import otoscope.api.model.GetViewerResponse
 import otoscope.api.model.ListChangeListsResponse
 import java.security.SecureRandom
@@ -159,16 +159,18 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
         }
 
         route("/api") {
-            post("/GetViewer") {
+            get("/GetViewer") {
                 call.respond(GetViewerResponse(viewer = github.viewer(call.userId())))
             }
-            post("/ListChangeLists") {
+            get("/ListChangeLists") {
                 call.respond(ListChangeListsResponse(changeLists = github.listChangeLists(call.userId())))
             }
-            post("/GetChangeList") {
+            get("/GetChangeList") {
                 val userId = call.userId()
-                val request = call.receive<GetChangeListRequest>()
-                call.respond(github.getChangeList(userId, request.changeList))
+                // getOrFail answers 400 when a parameter is missing or not a number.
+                val query = call.request.queryParameters
+                val ref = ChangeListRef(query.getOrFail("owner"), query.getOrFail("repo"), query.getOrFail<Int>("changeListNumber"))
+                call.respond(github.getChangeList(userId, ref))
             }
         }
 
