@@ -1,0 +1,28 @@
+{
+  "name": "otoscope-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gen": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts",
+    "dev": "npm run gen && vite",
+    "build": "npm run gen && tsc -b && vite build",
+    "test": "npm run gen && vitest run",
+    "typecheck": "npm run gen && tsc -b"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-router": "^1.171.0",
+    "openapi-fetch": "^0.17.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "~5.9",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,164 @@
+openapi: 3.0.3
+info:
+  title: otoscope API
+  version: 0.1.0
+  description: |
+    The API between the otoscope web app and its backend. Each call is a POST to
+    /api/<CallName> with the call's Request as the JSON body, and returns its
+    Response. Calls answer 401 when the session cookie is missing or expired.
+    Names and shapes follow the design doc's Shared types and call definitions.
+    Calls and fields are added as each milestone needs them.
+servers:
+  - url: /api
+paths:
+  /GetViewer:
+    post:
+      operationId: GetViewer
+      summary: The signed-in user, for the top bar.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GetViewerRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GetViewerResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /ListChangeLists:
+    post:
+      operationId: ListChangeLists
+      summary: Lists the change lists waiting on the user, for the list screen.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ListChangeListsRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListChangeListsResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /GetChangeList:
+    post:
+      operationId: GetChangeList
+      summary: Gets everything the review screen needs to open a change list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GetChangeListRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GetChangeListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  responses:
+    Unauthorized:
+      description: Not signed in, or the session has ended.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: The CL doesn't exist or the user can't read it.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+
+    # ---- Shared types ----
+    ChangeListRef:
+      description: One CL, as in github.com/<owner>/<repo>/pull/<changeListNumber>
+      type: object
+      required: [owner, repo, changeListNumber]
+      properties:
+        owner: { type: string, description: 'Who owns the repo, e.g. "katiewalker" (not the CL''s author)' }
+        repo: { type: string, description: 'e.g. "otoscope"' }
+        changeListNumber: { type: integer, format: int32, description: "The CL's number in that repo" }
+    Person:
+      type: object
+      required: [username, avatarUrl]
+      properties:
+        username: { type: string }
+        name: { type: string, nullable: true, description: 'Display name, if set' }
+        avatarUrl: { type: string }
+    ChangeListSummary:
+      type: object
+      required: [changeList, title, author, reason, lastActivity, additions, deletions, changedFiles]
+      properties:
+        changeList: { $ref: '#/components/schemas/ChangeListRef' }
+        title: { type: string }
+        author: { $ref: '#/components/schemas/Person' }
+        reason: { $ref: '#/components/schemas/Reason' }
+        lastActivity: { $ref: '#/components/schemas/Activity' }
+        additions: { type: integer, format: int32, description: Lines added across the whole CL }
+        deletions: { type: integer, format: int32, description: Lines removed across the whole CL }
+        changedFiles: { type: integer, format: int32 }
+    Reason:
+      type: string
+      description: |
+        Which group of the list the CL is in.
+        NOT_REVIEWED_YET: the user hasn't submitted a review on it.
+        BACK_FOR_ANOTHER_ROUND: reviewed, and the author has since pushed, replied or asked again.
+        WAITING_ON_AUTHOR: reviewed, and nothing new since. Never in ListChangeLists; GetChangeList
+        can return it for a CL opened by its address (proposed, not yet in the design doc).
+      enum: [NOT_REVIEWED_YET, BACK_FOR_ANOTHER_ROUND, WAITING_ON_AUTHOR]
+    Activity:
+      type: object
+      required: [kind, at]
+      properties:
+        kind: { $ref: '#/components/schemas/ActivityKind' }
+        at: { type: string, format: date-time }
+    ActivityKind:
+      type: string
+      description: |
+        The latest thing the author did that puts the CL on the user's list.
+        OPENED: the author opened the CL. PUSHED: the author pushed new commits.
+        REPLIED: the author replied on one of the user's threads.
+        REVIEW_REQUESTED: the author asked the user to review again, with no new commits.
+      enum: [OPENED, PUSHED, REPLIED, REVIEW_REQUESTED]
+
+    # ---- Calls ----
+    GetViewerRequest:
+      type: object
+      properties: {}
+    GetViewerResponse:
+      type: object
+      required: [viewer]
+      properties:
+        viewer: { $ref: '#/components/schemas/Person' }
+    ListChangeListsRequest:
+      type: object
+      properties: {}
+    ListChangeListsResponse:
+      type: object
+      required: [changeLists]
+      properties:
+        changeLists:
+          type: array
+          description: Most recent activity first
+          items: { $ref: '#/components/schemas/ChangeListSummary' }
+    GetChangeListRequest:
+      type: object
+      required: [changeList]
+      properties:
+        changeList: { $ref: '#/components/schemas/ChangeListRef' }
+    GetChangeListResponse:
+      type: object
+      required: [summary, descriptionHtml]
+      properties:
+        summary: { $ref: '#/components/schemas/ChangeListSummary' }
+        descriptionHtml: { type: string, description: 'Formatted as on github.com, already made safe by GitHub' }
