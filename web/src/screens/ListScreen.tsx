@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ChangeListGroup } from '../components/ChangeListGroup'
+import { Logo } from '../components/Logo'
 import { SearchBox } from '../components/SearchBox'
-import { Logo, SignedIn } from '../components/SignedIn'
+import { SignedIn } from '../components/SignedIn'
 import { UserMenu } from '../components/UserMenu'
 import { useChangeListsScreen } from '../viewModels'
 
