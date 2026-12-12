@@ -11,5 +11,5 @@ export const viewerQuery = queryOptions({
 
 export const changeListsQuery = queryOptions({
   queryKey: ['ListChangeLists'],
-  queryFn: () => unwrap(api.POST('/ListChangeLists', { body: {} })),
+  queryFn: () => unwrap(api.GET('/ListChangeLists')),
 })

@@ -141,7 +141,7 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             get("/GetViewer") {
                 call.respond(GetViewerResponse(viewer = github.viewer(call.userId())))
             }
-            post("/ListChangeLists") {
+            get("/ListChangeLists") {
                 call.respond(ListChangeListsResponse(changeLists = github.listChangeLists(call.userId())))
             }
         }
