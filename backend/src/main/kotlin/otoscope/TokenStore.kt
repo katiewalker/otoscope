@@ -1,5 +1,11 @@
 package otoscope
 
+import com.google.crypto.tink.Aead
+import com.google.crypto.tink.InsecureSecretKeyAccess
+import com.google.crypto.tink.aead.AesGcmKey
+import com.google.crypto.tink.aead.AesGcmParameters
+import com.google.crypto.tink.subtle.AesGcmJce
+import com.google.crypto.tink.util.SecretBytes
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -9,9 +15,6 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.security.SecureRandom
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 
 @Serializable
 data class UserTokens(
@@ -35,8 +38,8 @@ private data class StoreData(
 )
 
 /**
- * Users' GitHub tokens and sign-in sessions, kept in one AES-256-GCM encrypted file
- * on the volume so they survive restarts. Safe to call from any coroutine.
+ * Users' GitHub tokens and sign-in sessions, kept in one file on the volume, encrypted
+ * with Tink's AES-256-GCM, so they survive restarts. Safe to call from any coroutine.
  *
  * ```
  * val store = TokenStore(dataDir.resolve("tokens.enc"), key)
@@ -46,7 +49,7 @@ private data class StoreData(
  * ```
  */
 class TokenStore(private val file: Path, key: ByteArray) {
-    private val key = SecretKeySpec(key, "AES")
+    private val aead = aesGcm(key)
     private val mutex = Mutex()
     private val random = SecureRandom()
     private var data: StoreData = load()
@@ -79,21 +82,12 @@ class TokenStore(private val file: Path, key: ByteArray) {
 
     private fun load(): StoreData {
         if (!Files.exists(file)) return StoreData()
-        val bytes = Files.readAllBytes(file)
-        val iv = bytes.copyOfRange(0, IV_BYTES)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
-        cipher.updateAAD(AAD)
-        val plain = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
+        val plain = aead.decrypt(Files.readAllBytes(file), AAD)
         return json.decodeFromString(plain.decodeToString())
     }
 
     private fun save(d: StoreData) {
-        val iv = ByteArray(IV_BYTES).also(random::nextBytes)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
-        cipher.updateAAD(AAD)
-        val sealed = iv + cipher.doFinal(json.encodeToString(d).encodeToByteArray())
+        val sealed = aead.encrypt(json.encodeToString(d).encodeToByteArray(), AAD)
         Files.createDirectories(file.parent)
         val tmp = file.resolveSibling(file.fileName.toString() + ".tmp")
         Files.write(tmp, sealed)
@@ -101,9 +95,20 @@ class TokenStore(private val file: Path, key: ByteArray) {
     }
 
     private companion object {
-        const val IV_BYTES = 12
         val AAD = "otoscope-tokens-v1".encodeToByteArray()
         val json = Json { ignoreUnknownKeys = true }
+        // NO_PREFIX keeps the file as plain IV + ciphertext + tag, with no Tink key ID in front.
+        fun aesGcm(key: ByteArray): Aead = AesGcmJce.create(
+            AesGcmKey.builder()
+                .setParameters(
+                    AesGcmParameters.builder()
+                        .setKeySizeBytes(32).setIvSizeBytes(12).setTagSizeBytes(16)
+                        .setVariant(AesGcmParameters.Variant.NO_PREFIX)
+                        .build(),
+                )
+                .setKeyBytes(SecretBytes.copyFrom(key, InsecureSecretKeyAccess.get()))
+                .build(),
+        )
         fun hash(id: String) = MessageDigest.getInstance("SHA-256").digest(id.encodeToByteArray()).toHex()
     }
 }

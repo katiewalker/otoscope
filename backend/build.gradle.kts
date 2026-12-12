@@ -74,6 +74,7 @@ dependencies {
     implementation("com.apollographql.apollo:apollo-runtime:4.4.4")
     // Apollo sends its requests through our Ktor HttpClient, so tests can fake GitHub in one place.
     implementation("com.apollographql.ktor:apollo-engine-ktor:0.1.1")
+    implementation("com.google.crypto.tink:tink:1.24.0")
     implementation("ch.qos.logback:logback-classic:1.5.18")
     testImplementation("io.ktor:ktor-server-test-host")
     testImplementation("io.ktor:ktor-client-mock")
