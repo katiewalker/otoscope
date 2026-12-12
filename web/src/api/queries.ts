@@ -5,17 +5,17 @@ import { api, unwrap, type ChangeListRef } from './client'
 
 export const viewerQuery = queryOptions({
   queryKey: ['GetViewer'],
-  queryFn: () => unwrap(api.POST('/GetViewer', { body: {} })),
+  queryFn: () => unwrap(api.GET('/GetViewer')),
   staleTime: Infinity,
 })
 
 export const changeListsQuery = queryOptions({
   queryKey: ['ListChangeLists'],
-  queryFn: () => unwrap(api.POST('/ListChangeLists', { body: {} })),
+  queryFn: () => unwrap(api.GET('/ListChangeLists')),
 })
 
 export const changeListQuery = (changeList: ChangeListRef) =>
   queryOptions({
     queryKey: ['GetChangeList', changeList],
-    queryFn: () => unwrap(api.POST('/GetChangeList', { body: { changeList } })),
+    queryFn: () => unwrap(api.GET('/GetChangeList', { params: { query: changeList } })),
   })
