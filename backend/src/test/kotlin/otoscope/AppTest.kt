@@ -140,6 +140,15 @@ class AppTest {
         }
     }
 
+    @Test fun `GetChangeList answers 400 for a missing or non-numeric CL number`() = testApplication {
+        application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
+        val cookie = signIn()
+        for (query in listOf("owner=acme&repo=widgets", "owner=acme&repo=widgets&changeListNumber=one")) {
+            val r = client.get("/api/GetChangeList?$query") { header(HttpHeaders.Cookie, cookie) }
+            assertEquals(HttpStatusCode.BadRequest, r.status, query)
+        }
+    }
+
     @Test fun `health check answers`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
         assertEquals("ok", client.get("/healthz").bodyAsText())

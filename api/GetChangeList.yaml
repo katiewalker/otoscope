@@ -14,6 +14,11 @@ path:
         content:
           application/json:
             schema: { $ref: '#/schemas/GetChangeListResponse' }
+      '400':
+        description: A parameter is missing, or changeListNumber isn't a number.
+        content:
+          application/json:
+            schema: { $ref: 'otoscope.yaml#/components/schemas/Error' }
       '401': { $ref: 'otoscope.yaml#/components/responses/Unauthorized' }
       '404': { $ref: 'otoscope.yaml#/components/responses/NotFound' }
 
