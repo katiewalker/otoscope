@@ -134,7 +134,7 @@ class AppTest {
             assertEquals(HttpStatusCode.Accepted, hook(ping, "d1", sign(ping)))
 
             assertNotNull(TokenStore(dir.resolve("tokens.enc"), ByteArray(32) { 2 }).user(42))
-            val revoke = """{"action":"revoked","sender":{"id":42,"login":"katiewalker"}}"""
+            val revoke = """{"action":"revoked","sender":{"id":42,"login":"rin-reviewer"}}"""
             assertEquals(HttpStatusCode.Accepted, hook(revoke, "d2", sign(revoke), "github_app_authorization"))
             assertNull(TokenStore(dir.resolve("tokens.enc"), ByteArray(32) { 2 }).user(42))
         }
