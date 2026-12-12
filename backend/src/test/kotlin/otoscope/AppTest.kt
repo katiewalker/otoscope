@@ -7,7 +7,6 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
-import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -83,7 +82,7 @@ class AppTest {
         testApplication {
             application { otoscope(config(dir), fakeGitHub) }
             cookie = signIn()
-            val me = client.post("/api/GetViewer") { header(HttpHeaders.Cookie, cookie); setBody("{}") }.bodyAsText()
+            val me = client.get("/api/GetViewer") { header(HttpHeaders.Cookie, cookie) }.bodyAsText()
             assertEquals("""{"viewer":{"username":"rin-reviewer","avatarUrl":"https://avatars.example/rin.png","name":"Rin Reviewer"}}""", me)
         }
         val store = TokenStore(dir.resolve("tokens.enc"), ByteArray(32) { 2 })
@@ -96,7 +95,7 @@ class AppTest {
             val out = client.post("/auth/logout") { header(HttpHeaders.Cookie, cookie) }
             assertEquals(HttpStatusCode.NoContent, out.status)
             assertEquals(1, revoked.size)
-            val after = client.post("/api/GetViewer") { header(HttpHeaders.Cookie, cookie); setBody("{}") }
+            val after = client.get("/api/GetViewer") { header(HttpHeaders.Cookie, cookie) }
             assertEquals(HttpStatusCode.Unauthorized, after.status)
         }
         val reread = TokenStore(dir.resolve("tokens.enc"), ByteArray(32) { 2 })
@@ -105,7 +104,7 @@ class AppTest {
 
     @Test fun `api calls need a session`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
-        val r = client.post("/api/GetViewer") { setBody("{}") }
+        val r = client.get("/api/GetViewer")
         assertEquals(HttpStatusCode.Unauthorized, r.status)
         assertTrue("message" in r.bodyAsText())
     }

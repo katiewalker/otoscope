@@ -5,6 +5,6 @@ import { api, unwrap } from './client'
 
 export const viewerQuery = queryOptions({
   queryKey: ['GetViewer'],
-  queryFn: () => unwrap(api.POST('/GetViewer', { body: {} })),
+  queryFn: () => unwrap(api.GET('/GetViewer')),
   staleTime: Infinity,
 })

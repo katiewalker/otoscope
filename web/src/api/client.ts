@@ -3,7 +3,7 @@ import type { components, paths } from './schema'
 
 export type Person = components['schemas']['Person']
 
-/** Typed functions for each API call, e.g. `unwrap(api.POST('/GetViewer', { body: {} }))`. */
+/** Typed functions for each API call, e.g. `unwrap(api.GET('/GetViewer'))`. */
 export const api = createClient<paths>({ baseUrl: '/api', credentials: 'same-origin' })
 
 /** A failed API call. status 401 means the user needs to sign in. */
