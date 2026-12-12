@@ -14,8 +14,10 @@ import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.request.header
 import io.ktor.server.request.path
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
@@ -30,6 +32,7 @@ import io.ktor.server.sessions.cookie
 import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
 import io.ktor.server.sessions.set
+import io.ktor.utils.io.toByteArray
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -56,12 +59,13 @@ fun main() {
     embeddedServer(Netty, port = config.port, host = "0.0.0.0") { otoscope(config) }.start(wait = true)
 }
 
-/** The whole backend: sign-in, the API and the web app's files. */
+/** The whole backend: sign-in, webhooks, the API and the web app's files. */
 fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient()) {
     val log = LoggerFactory.getLogger("otoscope")
     val store = TokenStore(config.dataDir.resolve("tokens.enc"), config.tokenKey)
     val auth = GitHubAuth(config, store, http)
     val github = GitHubApi(auth, http)
+    val webhooks = WebhookHandler(WebhookVerifier(config.webhookSecret), auth)
     val random = SecureRandom()
 
     install(CallLogging) { filter { !it.request.path().startsWith("/assets/") } }
@@ -136,6 +140,20 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
                 runCatching { call.userId() }.getOrNull()?.let { auth.signOut(it) }
                 call.sessions.clear<SessionCookie>()
                 call.respond(HttpStatusCode.NoContent)
+            }
+        }
+
+        post("/webhook/github") {
+            val body = call.receiveChannel().toByteArray()
+            val result = webhooks.handle(
+                event = call.request.header("X-GitHub-Event"),
+                delivery = call.request.header("X-GitHub-Delivery"),
+                signature = call.request.header("X-Hub-Signature-256"),
+                body = body,
+            )
+            when (result) {
+                WebhookResult.BAD_SIGNATURE -> call.respond(HttpStatusCode.Unauthorized, Error("Bad signature"))
+                WebhookResult.ACCEPTED, WebhookResult.DUPLICATE -> call.respond(HttpStatusCode.Accepted, "")
             }
         }
 

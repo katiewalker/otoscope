@@ -19,8 +19,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -32,6 +35,7 @@ class AppTest {
         webDir = null,
         githubClientId = "Iv23test",
         githubClientSecret = "client-secret",
+        webhookSecret = "hook-secret",
         sessionKey = ByteArray(32) { 1 },
         tokenKey = ByteArray(32) { 2 },
     )
@@ -105,6 +109,32 @@ class AppTest {
         val r = client.post("/api/GetViewer") { setBody("{}") }
         assertEquals(HttpStatusCode.Unauthorized, r.status)
         assertTrue("message" in r.bodyAsText())
+    }
+
+    private fun sign(body: String, secret: String = "hook-secret"): String {
+        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(secret.toByteArray(), "HmacSHA256")) }
+        return "sha256=" + mac.doFinal(body.toByteArray()).toHex()
+    }
+
+    @Test fun `webhook checks signature, ignores replays, handles revoke`() {
+        val dir = Files.createTempDirectory("otoscope")
+        testApplication {
+            application { otoscope(config(dir), fakeGitHub) }
+            signIn()
+            suspend fun hook(body: String, id: String, sig: String, event: String = "ping") = client.post("/webhook/github") {
+                header("X-GitHub-Event", event); header("X-GitHub-Delivery", id); header("X-Hub-Signature-256", sig)
+                setBody(body)
+            }.status
+            val ping = """{"zen":"Keep it logically awesome."}"""
+            assertEquals(HttpStatusCode.Unauthorized, hook(ping, "d1", sign(ping, "wrong")))
+            assertEquals(HttpStatusCode.Accepted, hook(ping, "d1", sign(ping)))
+            assertEquals(HttpStatusCode.Accepted, hook(ping, "d1", sign(ping)))
+
+            assertNotNull(TokenStore(dir.resolve("tokens.enc"), ByteArray(32) { 2 }).user(42))
+            val revoke = """{"action":"revoked","sender":{"id":42,"login":"katiewalker"}}"""
+            assertEquals(HttpStatusCode.Accepted, hook(revoke, "d2", sign(revoke), "github_app_authorization"))
+            assertNull(TokenStore(dir.resolve("tokens.enc"), ByteArray(32) { 2 }).user(42))
+        }
     }
 
     @Test fun `health check answers`() = testApplication {
