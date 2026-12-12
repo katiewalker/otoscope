@@ -10,7 +10,7 @@ Code review for GitHub pull requests.
 
 | Path | What |
 | --- | --- |
-| `api/openapi.yaml` | The API between the web app and the backend. Written first; code for both sides is generated from it on each build. |
+| `api/` | The API between the web app and the backend: `otoscope.yaml` plus one file per call. Written first; code for both sides is generated from it on each build. |
 | `backend/` | Kotlin + Ktor. |
 | `web/` | React + Vite, TanStack Query, API client from openapi-typescript and openapi-fetch. |
 | `Dockerfile`, `fly.toml` | One image: the backend also serves the web app's files. Deployed to Fly.io (Sydney) from `main`. |

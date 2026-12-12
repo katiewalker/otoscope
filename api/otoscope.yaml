@@ -7,26 +7,11 @@ info:
     /api/<CallName> with the call's Request as the JSON body, and returns its
     Response. Calls answer 401 when the session cookie is missing or expired.
     Names and shapes follow the design doc's Shared types and call definitions.
-    Calls and fields are added as each milestone needs them.
+    Each call, with its Request and Response, lives in its own file next to this one.
 servers:
   - url: /api
 paths:
-  /GetViewer:
-    post:
-      operationId: GetViewer
-      summary: The signed-in user, for the top bar.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/GetViewerRequest' }
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/GetViewerResponse' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+  /GetViewer: { $ref: 'GetViewer.yaml#/path' }
 components:
   responses:
     Unauthorized:
@@ -49,13 +34,3 @@ components:
         username: { type: string }
         name: { type: string, nullable: true, description: 'Display name, if set' }
         avatarUrl: { type: string }
-
-    # ---- Calls ----
-    GetViewerRequest:
-      type: object
-      properties: {}
-    GetViewerResponse:
-      type: object
-      required: [viewer]
-      properties:
-        viewer: { $ref: '#/components/schemas/Person' }

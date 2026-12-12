@@ -17,7 +17,7 @@ val apiModels = layout.buildDirectory.dir("generated/openapi")
 openApiGenerate {
     generatorName.set("kotlin-server")
     library.set("ktor")
-    inputSpec.set(rootProject.file("api/openapi.yaml").path)
+    inputSpec.set(rootProject.file("api/otoscope.yaml").path)
     outputDir.set(apiModels.get().asFile.path)
     packageName.set("otoscope.api")
     modelPackage.set("otoscope.api.model")
