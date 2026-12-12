@@ -3,6 +3,7 @@
 
   app_checks.py login  --client-id Iv23...      # device flow, as the reviewer
   app_checks.py review --repo O/R --pr N --path F --line L [--reply-to-thread ID]
+  app_checks.py submit --review-id PRR_...       # submit an existing pending review
   app_checks.py search [--login USER]
 
 The user token is cached in ~/.otoscope-m0-token (mode 600). It expires after
@@ -99,9 +100,13 @@ def review(a):
     if a.no_submit:
         print("Left pending (--no-submit). Check it's invisible to the author now.")
         return
+    submit_review(rv["id"])
+
+
+def submit_review(review_id):
     sb = gql("""mutation($r:ID!){submitPullRequestReview(input:{pullRequestReviewId:$r,
         event:COMMENT,body:"M0 review submitted by otoscope check script."}){
-        pullRequestReview{id state author{login} commit{oid} url}}}""", r=rv["id"])
+        pullRequestReview{id state author{login} commit{oid} url}}}""", r=review_id)
     print("4. submitted:", json.dumps(sb, indent=1))
 
 
@@ -166,6 +171,8 @@ def main():
     p.add_argument("--pr", type=int, required=True); p.add_argument("--path", required=True)
     p.add_argument("--line", type=int, required=True); p.add_argument("--reply-to-thread")
     p.add_argument("--no-submit", action="store_true"); p.set_defaults(f=review)
+    p = sp.add_parser("submit"); p.add_argument("--review-id", required=True)
+    p.set_defaults(f=lambda a: submit_review(a.review_id))
     p = sp.add_parser("search"); p.add_argument("--login"); p.set_defaults(f=search)
     a = ap.parse_args(); a.f(a)
 
