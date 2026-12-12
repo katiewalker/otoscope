@@ -8,3 +8,8 @@ export const viewerQuery = queryOptions({
   queryFn: () => unwrap(api.POST('/GetViewer', { body: {} })),
   staleTime: Infinity,
 })
+
+export const changeListsQuery = queryOptions({
+  queryKey: ['ListChangeLists'],
+  queryFn: () => unwrap(api.POST('/ListChangeLists', { body: {} })),
+})

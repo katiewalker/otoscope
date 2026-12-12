@@ -35,6 +35,12 @@ a:hover { color: var(--indigo-dark); }
   display: inline-flex; align-items: center; justify-content: center;
 }
 
+.search-box { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.search-box input {
+  width: 280px; max-width: 60vw; height: 36px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 6px; font: inherit; color: var(--ink); background: var(--paper);
+}
+
 .user-menu { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .user-menu img { border-radius: 50%; }
 .link-button {
@@ -49,9 +55,30 @@ a:hover { color: var(--indigo-dark); }
 .list-heading p { margin: 0; color: var(--muted); font-size: 15px; }
 .list-main .page-message { padding: 0; }
 
+.cl-group { display: flex; flex-direction: column; gap: 12px; }
+.cl-group h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.cl-rows { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.cl-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 20px; min-height: 44px;
+  border-bottom: 1px solid var(--line-soft); text-decoration: none; color: var(--ink);
+}
+.cl-row:last-child { border-bottom: 0; }
+
+.cl-main { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.cl-title { font-size: 16px; font-weight: 600; }
+.cl-meta { font-size: 13px; color: var(--muted); }
+.cl-stats { flex: 1 1 200px; display: flex; justify-content: flex-end; align-items: center; gap: 16px; font-size: 13px; font-family: var(--mono); color: var(--muted); }
+.added { color: var(--added); }
+.removed { color: var(--removed); }
+
 .sign-in { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; }
 .sign-in h1 { margin: 8px 0 0; font-size: 28px; }
 .sign-in p { margin: 0 0 12px; color: var(--muted); }
 .button { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 6px; font-weight: 600; font-size: 14px; text-decoration: none; }
 .button.primary { background: var(--indigo); color: #ffffff; }
 .button.primary:hover { background: var(--indigo-dark); color: #ffffff; }
+
+@media (max-width: 640px) {
+  .list-top-bar, .list-main { padding-left: 16px; padding-right: 16px; }
+  .search-box input { width: 100%; }
+}
