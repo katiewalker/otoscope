@@ -9,7 +9,7 @@ RUN cd web && npm run build
 # Backend
 FROM eclipse-temurin:21-jdk AS backend
 WORKDIR /src
-COPY gradlew settings.gradle.kts ./
+COPY gradlew settings.gradle.kts gradle.properties ./
 COPY gradle ./gradle
 RUN ./gradlew --version
 COPY backend ./backend
