@@ -10,7 +10,7 @@ import kotlin.test.assertNull
 
 class TokenStoreTest {
     private val key = ByteArray(32) { it.toByte() }
-    private val tokens = UserTokens(42, "katiewalker", "ghu_secret", 1000, "ghr_secret", 2000)
+    private val tokens = UserTokens(42, "rin-reviewer", "ghu_secret", 1000, "ghr_secret", 2000)
 
     @Test fun `survives a restart and is encrypted on disk`() = runBlocking {
         val file = Files.createTempDirectory("tokens").resolve("tokens.enc")

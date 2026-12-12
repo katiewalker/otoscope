@@ -1,12 +1,11 @@
 package otoscope
 
+import com.apollographql.apollo.ApolloClient
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.basicAuth
-import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.forms.submitForm
-import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -18,6 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
+import otoscope.github.graphql.ViewerQuery
 import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
@@ -29,9 +29,6 @@ private data class TokenResponse(
     val error: String? = null,
     @SerialName("error_description") val errorDescription: String? = null,
 )
-
-@Serializable
-private data class GitHubUser(val id: Long, val login: String)
 
 /** The user isn't signed in, or GitHub no longer accepts their tokens. */
 class NotSignedIn(message: String) : Exception(message)
@@ -51,6 +48,7 @@ class GitHubAuth(
     private val config: Config,
     private val store: TokenStore,
     private val http: HttpClient,
+    private val graphql: ApolloClient,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
     private val log = LoggerFactory.getLogger(GitHubAuth::class.java)
@@ -65,13 +63,11 @@ class GitHubAuth(
     /** Exchanges the code from the callback for tokens, saves them and returns the user. */
     suspend fun completeSignIn(code: String): UserTokens {
         val t = tokenRequest("code" to code, "redirect_uri" to config.callbackUrl)
-        val user: GitHubUser = http.get("https://api.github.com/user") {
-            bearerAuth(t.accessToken!!)
-            header("Accept", "application/vnd.github+json")
-        }.body()
-        val tokens = t.toUserTokens(user.id, user.login)
+        val viewer = graphql.queryAs(checkNotNull(t.accessToken), ViewerQuery()).viewer
+        val userId = checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
+        val tokens = t.toUserTokens(userId, viewer.login)
         store.putUser(tokens)
-        log.info("Signed in {} ({})", user.login, user.id)
+        log.info("Signed in {} ({})", viewer.login, userId)
         return tokens
     }
 

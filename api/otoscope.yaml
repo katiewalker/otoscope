@@ -7,42 +7,12 @@ info:
     /api/<CallName> with the call's Request as the JSON body, and returns its
     Response. Calls answer 401 when the session cookie is missing or expired.
     Names and shapes follow the design doc's Shared types and call definitions.
-    Calls and fields are added as each milestone needs them.
+    Each call, with its Request and Response, lives in its own file next to this one.
 servers:
   - url: /api
 paths:
-  /GetViewer:
-    post:
-      operationId: GetViewer
-      summary: The signed-in user, for the top bar.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/GetViewerRequest' }
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/GetViewerResponse' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-  /ListChangeLists:
-    post:
-      operationId: ListChangeLists
-      summary: Lists the change lists waiting on the user, for the list screen.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ListChangeListsRequest' }
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ListChangeListsResponse' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+  /GetViewer: { $ref: 'GetViewer.yaml#/path' }
+  /ListChangeLists: { $ref: 'ListChangeLists.yaml#/path' }
 components:
   responses:
     Unauthorized:
@@ -107,24 +77,3 @@ components:
         REPLIED: the author replied on one of the user's threads.
         REVIEW_REQUESTED: the author asked the user to review again, with no new commits.
       enum: [OPENED, PUSHED, REPLIED, REVIEW_REQUESTED]
-
-    # ---- Calls ----
-    GetViewerRequest:
-      type: object
-      properties: {}
-    GetViewerResponse:
-      type: object
-      required: [viewer]
-      properties:
-        viewer: { $ref: '#/components/schemas/Person' }
-    ListChangeListsRequest:
-      type: object
-      properties: {}
-    ListChangeListsResponse:
-      type: object
-      required: [changeLists]
-      properties:
-        changeLists:
-          type: array
-          description: Most recent activity first
-          items: { $ref: '#/components/schemas/ChangeListSummary' }
