@@ -35,8 +35,23 @@ a:hover { color: var(--indigo-dark); }
   display: inline-flex; align-items: center; justify-content: center;
 }
 
+.user-menu { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.user-menu img { border-radius: 50%; }
+.link-button {
+  border: 0; background: transparent; padding: 0 4px; min-height: 32px;
+  font: inherit; font-size: 13px; color: var(--indigo); cursor: pointer;
+}
+.link-button:hover { color: var(--indigo-dark); text-decoration: underline; }
+
 .list-main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 32px; display: flex; flex-direction: column; gap: 40px; }
 .list-heading { display: flex; flex-direction: column; gap: 4px; }
 .list-heading h1 { margin: 0; font-size: 28px; font-weight: 700; }
 .list-heading p { margin: 0; color: var(--muted); font-size: 15px; }
 .list-main .page-message { padding: 0; }
+
+.sign-in { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; }
+.sign-in h1 { margin: 8px 0 0; font-size: 28px; }
+.sign-in p { margin: 0 0 12px; color: var(--muted); }
+.button { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 6px; font-weight: 600; font-size: 14px; text-decoration: none; }
+.button.primary { background: var(--indigo); color: #ffffff; }
+.button.primary:hover { background: var(--indigo-dark); color: #ffffff; }

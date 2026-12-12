@@ -1,9 +1,13 @@
-# otoscope on Fly.io: one machine in Sydney, with a volume for the token file (next PR) and repo copies (M2).
+# otoscope on Fly.io: one machine in Sydney, with a volume for the token file and, from M2, repo copies.
 app = "otoscope"
 primary_region = "syd"
 
 [build]
   dockerfile = "Dockerfile"
+
+[env]
+  PUBLIC_URL = "https://otoscope.fly.dev"
+  DATA_DIR = "/data"
 
 [mounts]
   source = "data"
