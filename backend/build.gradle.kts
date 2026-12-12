@@ -21,7 +21,7 @@ val apiModels = layout.buildDirectory.dir("generated/openapi")
 openApiGenerate {
     generatorName.set("kotlin-server")
     library.set("ktor")
-    inputSpec.set(rootProject.file("api/openapi.yaml").path)
+    inputSpec.set(rootProject.file("api/otoscope.yaml").path)
     outputDir.set(apiModels.get().asFile.path)
     packageName.set("otoscope.api")
     modelPackage.set("otoscope.api.model")
@@ -75,6 +75,8 @@ dependencies {
     implementation("io.ktor:ktor-client-cio")
     implementation("io.ktor:ktor-client-content-negotiation")
     implementation("com.apollographql.apollo:apollo-runtime:4.4.4")
+    // Apollo sends its requests through our Ktor HttpClient, so tests can fake GitHub in one place.
+    implementation("com.apollographql.ktor:apollo-engine-ktor:0.1.1")
     implementation("ch.qos.logback:logback-classic:1.5.18")
     testImplementation("io.ktor:ktor-server-test-host")
     testImplementation("io.ktor:ktor-client-mock")

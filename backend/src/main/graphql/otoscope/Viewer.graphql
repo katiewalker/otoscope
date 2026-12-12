@@ -1,0 +1,9 @@
+# The signed-in user: their ID for the token store, and how to show them.
+query Viewer {
+  viewer {
+    databaseId
+    login
+    name
+    avatarUrl
+  }
+}

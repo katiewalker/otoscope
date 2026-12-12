@@ -10,7 +10,7 @@ Code review for GitHub pull requests.
 
 | Path | What |
 | --- | --- |
-| `api/openapi.yaml` | The API between the web app and the backend. Written first; code for both sides is generated from it on each build. |
+| `api/` | The API between the web app and the backend: `otoscope.yaml` plus one file per call. Written first; code for both sides is generated from it on each build. |
 | `backend/` | Kotlin + Ktor. GitHub GraphQL through Apollo, with operations in `src/main/graphql/otoscope/` and GitHub's schema downloaded at build time from the `@octokit/graphql-schema` npm package. |
 | `web/` | React + Vite, TanStack Query, API client from openapi-typescript and openapi-fetch. |
 | `Dockerfile`, `fly.toml` | One image: the backend also serves the web app's files. Deployed to Fly.io (Sydney) from `main`. |

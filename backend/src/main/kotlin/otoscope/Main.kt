@@ -60,8 +60,9 @@ fun main() {
 fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient()) {
     val log = LoggerFactory.getLogger("otoscope")
     val store = TokenStore(config.dataDir.resolve("tokens.enc"), config.tokenKey)
-    val auth = GitHubAuth(config, store, http)
-    val github = GitHubApi(auth, http)
+    val graphql = gitHubGraphQL(http)
+    val auth = GitHubAuth(config, store, http, graphql)
+    val github = GitHubApi(auth, graphql)
     val random = SecureRandom()
 
     install(CallLogging) { filter { !it.request.path().startsWith("/assets/") } }
