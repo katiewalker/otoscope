@@ -1,10 +1,16 @@
+import { Link } from '@tanstack/react-router'
 import type { ChangeListSummary } from '../api/client'
 import { activityText } from '../viewModels'
 
 export function ChangeListRow({ cl }: { cl: ChangeListSummary }) {
   const { owner, repo, changeListNumber } = cl.changeList
   return (
-    <div className="cl-row">
+    <Link
+      to="/$owner/$repo/$changeListNumber"
+      params={{ owner, repo, changeListNumber }}
+      search={cl.reason === 'BACK_FOR_ANOTHER_ROUND' ? { view: 'since-last-review' } : {}}
+      className="cl-row"
+    >
       <div className="cl-main">
         <span className="cl-title">{cl.title}</span>
         <span className="cl-meta">
@@ -18,6 +24,6 @@ export function ChangeListRow({ cl }: { cl: ChangeListSummary }) {
           {cl.changedFiles} {cl.changedFiles === 1 ? 'file' : 'files'}
         </span>
       </div>
-    </div>
+    </Link>
   )
 }

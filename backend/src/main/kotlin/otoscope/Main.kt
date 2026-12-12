@@ -15,6 +15,7 @@ import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.path
+import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
@@ -35,6 +36,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import otoscope.api.model.Error
+import otoscope.api.model.GetChangeListRequest
 import otoscope.api.model.GetViewerResponse
 import otoscope.api.model.ListChangeListsResponse
 import java.security.SecureRandom
@@ -87,6 +89,7 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             call.sessions.clear<SessionCookie>()
             call.respond(HttpStatusCode.Unauthorized, Error(e.message ?: "Not signed in"))
         }
+        exception<NotFound> { call, e -> call.respond(HttpStatusCode.NotFound, Error(e.message ?: "Not found")) }
         exception<Throwable> { call, e ->
             log.error("Request failed: ${call.request.path()}", e)
             call.respond(HttpStatusCode.InternalServerError, Error("Something went wrong"))
@@ -142,6 +145,11 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             }
             post("/ListChangeLists") {
                 call.respond(ListChangeListsResponse(changeLists = github.listChangeLists(call.userId())))
+            }
+            post("/GetChangeList") {
+                val userId = call.userId()
+                val request = call.receive<GetChangeListRequest>()
+                call.respond(github.getChangeList(userId, request.changeList))
             }
         }
 

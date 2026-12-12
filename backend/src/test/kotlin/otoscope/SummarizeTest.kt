@@ -7,8 +7,6 @@ import otoscope.api.model.Reason
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 
 class SummarizeTest {
     private fun t(h: Int) = Instant.parse("2026-12-01T00:00:00Z").plusSeconds(h * 3600L)
@@ -34,27 +32,25 @@ class SummarizeTest {
         authorRepliesAt = replies,
     )
 
-    /** A CL that's on the list (not waiting on the author). */
-    private fun summary(f: ChangeListFacts) = assertNotNull(summarize(f))
-
     @Test fun `no review is not reviewed yet, opened`() {
-        val s = summary(facts(requested = true, requestedAt = listOf(t(0))))
+        val s = summarize(facts(requested = true, requestedAt = listOf(t(0))))
         assertEquals(Reason.NOT_REVIEWED_YET, s.reason)
         assertEquals(ActivityKind.OPENED, s.lastActivity.kind)
         assertEquals(t(0).toString(), s.lastActivity.at)
     }
 
     @Test fun `no review with a later push shows pushed`() {
-        val s = summary(facts(latestCommit = ChangeListFacts.CommitPoint("c2", t(5))))
+        val s = summarize(facts(latestCommit = ChangeListFacts.CommitPoint("c2", t(5))))
         assertEquals(ActivityKind.PUSHED, s.lastActivity.kind)
     }
 
-    @Test fun `reviewed with nothing new is waiting on author, so off the list`() {
-        assertNull(summarize(facts(lastReview = ChangeListFacts.Review(t(2), "c1"))))
+    @Test fun `reviewed with nothing new is waiting on author`() {
+        val s = summarize(facts(lastReview = ChangeListFacts.Review(t(2), "c1")))
+        assertEquals(Reason.WAITING_ON_AUTHOR, s.reason)
     }
 
     @Test fun `push after review is back for another round`() {
-        val s = summary(facts(
+        val s = summarize(facts(
             lastReview = ChangeListFacts.Review(t(2), "c1"),
             latestCommit = ChangeListFacts.CommitPoint("c2", t(3)),
         ))
@@ -64,15 +60,16 @@ class SummarizeTest {
     }
 
     @Test fun `author reply after review is back, older reply is not`() {
-        val back = summary(facts(lastReview = ChangeListFacts.Review(t(2), "c1"), replies = listOf(t(1), t(4))))
+        val back = summarize(facts(lastReview = ChangeListFacts.Review(t(2), "c1"), replies = listOf(t(1), t(4))))
         assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, back.reason)
         assertEquals(ActivityKind.REPLIED, back.lastActivity.kind)
         assertEquals(t(4).toString(), back.lastActivity.at)
-        assertNull(summarize(facts(lastReview = ChangeListFacts.Review(t(2), "c1"), replies = listOf(t(1)))))
+        val waiting = summarize(facts(lastReview = ChangeListFacts.Review(t(2), "c1"), replies = listOf(t(1))))
+        assertEquals(Reason.WAITING_ON_AUTHOR, waiting.reason)
     }
 
     @Test fun `re-request without new commits is back, review requested`() {
-        val s = summary(facts(
+        val s = summarize(facts(
             lastReview = ChangeListFacts.Review(t(2), "c1"),
             requested = true, requestedAt = listOf(t(0), t(6)),
         ))
@@ -82,7 +79,8 @@ class SummarizeTest {
     }
 
     @Test fun `request from before the review doesn't count`() {
-        assertNull(summarize(facts(lastReview = ChangeListFacts.Review(t(2), "c1"), requested = true, requestedAt = listOf(t(0)))))
+        val s = summarize(facts(lastReview = ChangeListFacts.Review(t(2), "c1"), requested = true, requestedAt = listOf(t(0))))
+        assertEquals(Reason.WAITING_ON_AUTHOR, s.reason)
     }
 
     @Test fun `list drops waiting and own CLs and sorts by activity`() {

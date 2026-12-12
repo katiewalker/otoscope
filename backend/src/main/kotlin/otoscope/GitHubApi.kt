@@ -14,9 +14,15 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import otoscope.api.model.ChangeListRef
 import otoscope.api.model.ChangeListSummary
+import otoscope.api.model.GetChangeListResponse
 import otoscope.api.model.Person
+import otoscope.github.graphql.GetChangeListQuery
 import otoscope.github.graphql.SearchChangeListsQuery
+
+/** The CL doesn't exist, or the user can't see it. */
+class NotFound(message: String) : Exception(message)
 
 /**
  * GitHub's API, called as the signed-in user. Nothing is cached, so losing access
@@ -25,6 +31,7 @@ import otoscope.github.graphql.SearchChangeListsQuery
  * ```
  * val me: Person = github.viewer(userId)
  * val waiting: List<ChangeListSummary> = github.listChangeLists(userId)
+ * val cl = github.getChangeList(userId, ChangeListRef("katiewalker", "otoscope", 1))
  * ```
  */
 class GitHubApi(private val auth: GitHubAuth, private val http: HttpClient) {
@@ -52,6 +59,14 @@ class GitHubApi(private val auth: GitHubAuth, private val http: HttpClient) {
         return waitingOnUser(facts, login)
     }
 
+    /** GetChangeList (M1): summary and description only. Throws NotFound if the user can't see the CL. */
+    suspend fun getChangeList(userId: Long, ref: ChangeListRef): GetChangeListResponse {
+        val login = auth.accessToken(userId).login
+        val pr = graphql(userId, GetChangeListQuery(ref.owner, ref.repo, ref.changeListNumber, login))
+            .repository?.pullRequest ?: throw NotFound("No CL ${ref.owner}/${ref.repo}#${ref.changeListNumber}")
+        return GetChangeListResponse(summary = summarize(pr.changeListFields.toFacts(login)), descriptionHtml = pr.bodyHTML)
+    }
+
     private suspend fun <D : Query.Data> graphql(userId: Long, q: Query<D>): D {
         val token = auth.accessToken(userId).accessToken
         val response = apollo.query(q).addHttpHeader("Authorization", "Bearer $token").execute()
@@ -62,7 +77,9 @@ class GitHubApi(private val auth: GitHubAuth, private val http: HttpClient) {
             }
             throw e
         }
-        if (!response.errors.isNullOrEmpty()) error("GitHub GraphQL errors: ${response.errors!!.joinToString { it.message }}")
+        // A repo or CL the user can't see comes back as null data plus a NOT_FOUND error; callers turn the null into NotFound.
+        val errors = response.errors.orEmpty().filter { it.extensions?.get("type") != "NOT_FOUND" }
+        if (errors.isNotEmpty()) error("GitHub GraphQL errors: ${errors.joinToString { it.message }}")
         return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
     }
 

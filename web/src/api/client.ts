@@ -2,10 +2,11 @@ import createClient from 'openapi-fetch'
 import type { components, paths } from './schema'
 
 export type ChangeListSummary = components['schemas']['ChangeListSummary']
+export type ChangeListRef = components['schemas']['ChangeListRef']
 export type Person = components['schemas']['Person']
 export type Activity = components['schemas']['Activity']
+export type GetChangeListResponse = components['schemas']['GetChangeListResponse']
 
-/** Typed functions for each API call, e.g. `unwrap(api.POST('/GetViewer', { body: {} }))`. */
 export const api = createClient<paths>({ baseUrl: '/api', credentials: 'same-origin' })
 
 /** A failed API call. status 401 means the user needs to sign in. */

@@ -1,0 +1,53 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { ApiError } from '../api/client'
+import { changeListQuery } from '../api/queries'
+import { SignedIn } from '../components/SignedIn'
+import { reviewRoute } from '../router'
+
+export function ReviewScreen() {
+  return (
+    <SignedIn>
+      <ReviewScreenBody />
+    </SignedIn>
+  )
+}
+
+function ReviewScreenBody() {
+  const changeList = reviewRoute.useParams()
+  const q = useQuery(changeListQuery(changeList))
+  const { owner, repo, changeListNumber } = changeList
+  return (
+    <div className="screen">
+      <header className="top-bar review-header">
+        <Link to="/" className="back-link" aria-label="Back to pending reviews">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+            <path d="M10 3L5 8l5 5" />
+          </svg>
+        </Link>
+        <div className="review-title">
+          <span className="title">{q.data?.summary.title ?? ''}</span>
+          <span className="meta">
+            {owner}/{repo} #{changeListNumber}
+            {q.data && ` · ${q.data.summary.author.username}`}
+          </span>
+        </div>
+      </header>
+      {q.isPending && <p className="page-message">Loading…</p>}
+      {q.error && (
+        <p className="page-message">
+          {q.error instanceof ApiError && q.error.status === 404
+            ? "This CL doesn't exist, or you can't see it."
+            : `Couldn't load this CL. ${q.error.message}`}
+        </p>
+      )}
+      {q.data && <Description html={q.data.descriptionHtml} />}
+    </div>
+  )
+}
+
+/** GitHub has already made this HTML safe, so it's shown as it is. */
+function Description({ html }: { html: string }) {
+  if (!html.trim()) return <section className="description empty">No description.</section>
+  return <section className="description" aria-label="Description" dangerouslySetInnerHTML={{ __html: html }} />
+}

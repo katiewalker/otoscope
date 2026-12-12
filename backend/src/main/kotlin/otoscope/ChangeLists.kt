@@ -33,18 +33,18 @@ data class ChangeListFacts(
 }
 
 /**
- * Works out the CL's Reason and the author's latest activity, or null if it's waiting on the author.
+ * Works out the CL's Reason and the author's latest activity.
  *
  * Not reviewed yet: no submitted review from the user.
  * Back for another round: reviewed, and since then the author pushed (the head commit
  * differs from the reviewed one), replied on one of the user's threads, or asked for
- * the user's review again.
+ * the user's review again. Otherwise it's waiting on the author.
  *
  * ```
- * summarize(pr.toFacts(login))?.reason
+ * summarize(pr.toFacts(login)).reason
  * ```
  */
-fun summarize(f: ChangeListFacts): ChangeListSummary? {
+fun summarize(f: ChangeListFacts): ChangeListSummary {
     val opened = Activity(ActivityKind.OPENED, f.openedAt.toString())
     val pushedAt = f.latestCommit?.madeAt?.takeIf { it.isAfter(f.openedAt) }
     val latestAuthorAction = pushedAt?.let { Activity(ActivityKind.PUSHED, it.toString()) } ?: opened
@@ -64,8 +64,8 @@ fun summarize(f: ChangeListFacts): ChangeListSummary? {
                 if (at != null) add(Activity(ActivityKind.REVIEW_REQUESTED, at.toString()))
             }
         }
-        if (candidates.isEmpty()) return null
-        Reason.BACK_FOR_ANOTHER_ROUND to candidates.maxBy { Instant.parse(it.at) }
+        if (candidates.isEmpty()) Reason.WAITING_ON_AUTHOR to latestAuthorAction
+        else Reason.BACK_FOR_ANOTHER_ROUND to candidates.maxBy { Instant.parse(it.at) }
     }
     return ChangeListSummary(
         changeList = f.ref,
@@ -83,7 +83,8 @@ fun summarize(f: ChangeListFacts): ChangeListSummary? {
 fun waitingOnUser(all: List<ChangeListFacts>, login: String): List<ChangeListSummary> =
     all.asSequence()
         .filter { !it.author.username.equals(login, ignoreCase = true) }
-        .mapNotNull(::summarize)
+        .map(::summarize)
+        .filter { it.reason != Reason.WAITING_ON_AUTHOR }
         .distinctBy { it.changeList }
         .sortedByDescending { Instant.parse(it.lastActivity.at) }
         .toList()

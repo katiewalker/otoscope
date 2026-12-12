@@ -43,10 +43,32 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ListChangeListsResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /GetChangeList:
+    post:
+      operationId: GetChangeList
+      summary: Gets everything the review screen needs to open a change list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GetChangeListRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GetChangeListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   responses:
     Unauthorized:
       description: Not signed in, or the session has ended.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: The CL doesn't exist or the user can't read it.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -92,7 +114,9 @@ components:
         Which group of the list the CL is in.
         NOT_REVIEWED_YET: the user hasn't submitted a review on it.
         BACK_FOR_ANOTHER_ROUND: reviewed, and the author has since pushed, replied or asked again.
-      enum: [NOT_REVIEWED_YET, BACK_FOR_ANOTHER_ROUND]
+        WAITING_ON_AUTHOR: reviewed, and nothing new since. Never in ListChangeLists; GetChangeList
+        returns it for a CL opened by its address (proposed, not yet in the design doc).
+      enum: [NOT_REVIEWED_YET, BACK_FOR_ANOTHER_ROUND, WAITING_ON_AUTHOR]
     Activity:
       type: object
       required: [kind, at]
@@ -128,3 +152,14 @@ components:
           type: array
           description: Most recent activity first
           items: { $ref: '#/components/schemas/ChangeListSummary' }
+    GetChangeListRequest:
+      type: object
+      required: [changeList]
+      properties:
+        changeList: { $ref: '#/components/schemas/ChangeListRef' }
+    GetChangeListResponse:
+      type: object
+      required: [summary, descriptionHtml]
+      properties:
+        summary: { $ref: '#/components/schemas/ChangeListSummary' }
+        descriptionHtml: { type: string, description: 'Formatted as on github.com, already made safe by GitHub' }
