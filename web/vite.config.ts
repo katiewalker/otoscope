@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// In development the backend runs on :8080; Vite forwards API and sign-in calls to it.
+// `npm run dev` serves the app from Vite, so it forwards API and sign-in calls to the backend on :8080.
+// The built app needs no proxy: in production the backend serves it alongside the API.
 export default defineConfig({
   plugins: [react()],
   server: {
