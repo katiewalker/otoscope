@@ -1,0 +1,42 @@
+:root {
+  --ink: #1a1d21;
+  --ink-2: #3d444d;
+  --muted: #5b6470;
+  --line: #e6e3dc;
+  --line-soft: #eceef1;
+  --paper: #ffffff;
+  --paper-2: #f4f3ef;
+  --indigo: #4f46e5;
+  --indigo-dark: #3730a3;
+  --lilac: #efeefc;
+  --lilac-line: #dfdcf8;
+  --added: #1a7f37;
+  --removed: #b42318;
+  --sans: Geist, Inter, system-ui, sans-serif;
+  --mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); }
+a { color: var(--indigo); }
+a:hover { color: var(--indigo-dark); }
+
+.screen { min-height: 100vh; display: flex; flex-direction: column; }
+.page-message { margin: 0; padding: 24px 32px; color: var(--muted); font-size: 15px; }
+
+.top-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+  border-top: 3px solid var(--indigo); border-bottom: 1px solid var(--line); background: var(--paper-2);
+}
+.list-top-bar { justify-content: space-between; padding: 12px 32px; }
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 18px; }
+.logo {
+  width: 28px; height: 28px; border-radius: 7px; background: var(--indigo);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+.list-main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 32px; display: flex; flex-direction: column; gap: 40px; }
+.list-heading { display: flex; flex-direction: column; gap: 4px; }
+.list-heading h1 { margin: 0; font-size: 28px; font-weight: 700; }
+.list-heading p { margin: 0; color: var(--muted); font-size: 15px; }
+.list-main .page-message { padding: 0; }
