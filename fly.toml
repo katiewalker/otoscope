@@ -1,6 +1,5 @@
-# otoscope on Fly.io: one machine in Sydney, with a volume for the token file and, from M2, repo copies.
 app = "otoscope"
-primary_region = "syd"
+primary_region = "sin"
 
 [build]
   dockerfile = "Dockerfile"
