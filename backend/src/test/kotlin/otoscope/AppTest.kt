@@ -36,7 +36,7 @@ class AppTest {
         tokenKey = ByteArray(32) { 2 },
     )
 
-    /** Fakes GitHub's token exchange, /user and token revocation. */
+    /** Fakes GitHub's token exchange, the GraphQL viewer query and token revocation. */
     private val revoked = mutableListOf<String>()
     private val fakeGitHub = HttpClient(MockEngine { req ->
         val json = headersOf(HttpHeaders.ContentType, "application/json")
@@ -45,7 +45,10 @@ class AppTest {
                 """{"access_token":"ghu_a","expires_in":28800,"refresh_token":"ghr_r","refresh_token_expires_in":15724800}""",
                 headers = json,
             )
-            "/user" -> respond("""{"id":42,"login":"katiewalker","name":"Katie Walker","avatar_url":"https://avatars.example/k.png"}""", headers = json)
+            "/graphql" -> respond(
+                """{"data":{"viewer":{"databaseId":42,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"https://avatars.example/rin.png"}}}""",
+                headers = json,
+            )
             "/applications/Iv23test/token" -> { revoked += req.url.toString(); respond("", HttpStatusCode.NoContent) }
             else -> respond("", HttpStatusCode.NotFound)
         }
@@ -56,7 +59,7 @@ class AppTest {
     /** Runs the sign-in flow and returns the session cookie header. */
     private suspend fun ApplicationTestBuilder.signIn(): String {
         val client = noRedirects()
-        val login = client.get("/auth/login?returnTo=/katiewalker/otoscope/1")
+        val login = client.get("/auth/login?returnTo=/acme/widgets/1")
         assertEquals(HttpStatusCode.Found, login.status)
         val location = login.headers[HttpHeaders.Location]!!
         assertTrue(location.startsWith("https://github.com/login/oauth/authorize?client_id=Iv23test"))
@@ -68,7 +71,7 @@ class AppTest {
 
         val cb = client.get("/auth/callback?code=c&state=$state") { header(HttpHeaders.Cookie, stateCookie) }
         assertEquals(HttpStatusCode.Found, cb.status)
-        assertEquals("/katiewalker/otoscope/1", cb.headers[HttpHeaders.Location])
+        assertEquals("/acme/widgets/1", cb.headers[HttpHeaders.Location])
         val session = cb.headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("otoscope_session=") }
         assertTrue("HttpOnly" in session)
         return session.substringBefore(";")
@@ -81,7 +84,7 @@ class AppTest {
             application { otoscope(config(dir), fakeGitHub) }
             cookie = signIn()
             val me = client.post("/api/GetViewer") { header(HttpHeaders.Cookie, cookie); setBody("{}") }.bodyAsText()
-            assertEquals("""{"viewer":{"username":"katiewalker","avatarUrl":"https://avatars.example/k.png","name":"Katie Walker"}}""", me)
+            assertEquals("""{"viewer":{"username":"rin-reviewer","avatarUrl":"https://avatars.example/rin.png","name":"Rin Reviewer"}}""", me)
         }
         val store = TokenStore(dir.resolve("tokens.enc"), ByteArray(32) { 2 })
         assertEquals("ghu_a", runBlocking { store.user(42) }?.accessToken)
@@ -117,7 +120,7 @@ class AppTest {
         Files.writeString(web.resolve("index.html"), "<p>otoscope</p>")
         testApplication {
             application { otoscope(config(Files.createTempDirectory("otoscope")).copy(webDir = web), fakeGitHub) }
-            for (path in listOf("/", "/katiewalker/otoscope/1")) {
+            for (path in listOf("/", "/acme/widgets/1")) {
                 val r = client.get(path)
                 assertEquals(HttpStatusCode.OK, r.status, path)
                 assertEquals("<p>otoscope</p>", r.bodyAsText(), path)
