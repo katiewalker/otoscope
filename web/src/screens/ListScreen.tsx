@@ -1,4 +1,5 @@
-import { Logo, SignedIn } from '../components/SignedIn'
+import { Logo } from '../components/Logo'
+import { SignedIn } from '../components/SignedIn'
 import { UserMenu } from '../components/UserMenu'
 
 export function ListScreen() {

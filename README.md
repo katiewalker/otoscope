@@ -1,6 +1,10 @@
 # otoscope
 
-Code review for GitHub pull requests. The design doc and milestone plan live outside the repo.
+Code review for GitHub pull requests.
+
+- [Design doc](https://docs.google.com/document/d/1dTGLxTWXxjNTBrZZbk7rEZZbq7TvEQoAN0OaS-kxZ9k/edit)
+- [Milestones](https://docs.google.com/document/d/1PsVT34ExHGfBhKdVjzxcoqOBV0R9iJ2bAgA7oRtS7n0/edit)
+- [Wireframes](https://claude.ai/artifact/XyLicVuupTqnMZmZnLtkAb)
 
 ## Layout
 

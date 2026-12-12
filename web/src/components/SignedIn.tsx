@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { isSignedOut } from '../api/client'
 import { viewerQuery } from '../api/queries'
+import { Logo } from './Logo'
 
 /** Shows children once the user is signed in, or a sign-in page if not. */
 export function SignedIn({ children }: { children: ReactNode }) {
@@ -27,15 +28,5 @@ function SignInPage() {
         Sign in with GitHub
       </a>
     </main>
-  )
-}
-
-export function Logo() {
-  return (
-    <span className="logo" aria-hidden="true">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#FFFFFF" strokeWidth="1.75" strokeLinecap="round">
-        <path d="M5 3v10M11 3v4a3 3 0 0 1-3 3H5" />
-      </svg>
-    </span>
   )
 }
