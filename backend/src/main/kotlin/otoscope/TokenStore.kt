@@ -56,8 +56,6 @@ class TokenStore(private val file: Path, key: ByteArray) {
 
     suspend fun user(userId: Long): UserTokens? = mutex.withLock { data.users[userId] }
 
-    suspend fun allUsers(): List<UserTokens> = mutex.withLock { data.users.values.toList() }
-
     suspend fun putUser(tokens: UserTokens) = update { it.copy(users = it.users + (tokens.userId to tokens)) }
 
     /** Deletes the user's tokens and every session they have. */

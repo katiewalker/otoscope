@@ -1,6 +1,5 @@
 package otoscope
 
-import com.apollographql.apollo.ApolloClient
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.basicAuth
@@ -17,38 +16,24 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
-import otoscope.github.graphql.ViewerQuery
 import java.util.concurrent.ConcurrentHashMap
 
-@Serializable
-private data class TokenResponse(
-    @SerialName("access_token") val accessToken: String? = null,
-    @SerialName("expires_in") val expiresIn: Long? = null,
-    @SerialName("refresh_token") val refreshToken: String? = null,
-    @SerialName("refresh_token_expires_in") val refreshTokenExpiresIn: Long? = null,
-    val error: String? = null,
-    @SerialName("error_description") val errorDescription: String? = null,
-)
-
-/** The user isn't signed in, or GitHub no longer accepts their tokens. */
-class NotSignedIn(message: String) : Exception(message)
-
 /**
- * Signs users in to the GitHub App and keeps their tokens fresh.
+ * Signs users in to the GitHub App, keeps their tokens fresh and runs work as them.
  * Access tokens last 8 hours and refresh tokens 6 months
  * (https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens).
  *
  * ```
- * redirect(auth.authorizeUrl(state))      // send the browser to GitHub
- * val user = auth.completeSignIn(code)    // on the callback
- * val token = auth.accessToken(user.userId).accessToken
+ * redirect(auth.authorizeUrl(state))               // send the browser to GitHub
+ * val sessionId = auth.completeSignIn(code)        // on the callback; goes in the cookie
+ * val me = auth.asUser(sessionId) { github.viewer(it.accessToken) }
  * ```
  */
 class GitHubAuth(
     private val config: Config,
     private val store: TokenStore,
     private val http: HttpClient,
-    private val graphql: ApolloClient,
+    private val github: GitHubApi,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
     private val log = LoggerFactory.getLogger(GitHubAuth::class.java)
@@ -60,95 +45,98 @@ class GitHubAuth(
         parameters.append("state", state)
     }.buildString()
 
-    /** Exchanges the code from the callback for tokens, saves them and returns the user. */
-    suspend fun completeSignIn(code: String): UserTokens {
+    /** Exchanges the code from the callback for tokens, saves them and returns a new session ID. */
+    suspend fun completeSignIn(code: String): String {
         val t = tokenRequest("code" to code, "redirect_uri" to config.callbackUrl)
-        val viewer = graphql.queryAs(checkNotNull(t.accessToken), ViewerQuery()).viewer
-        val userId = checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
-        val tokens = t.toUserTokens(userId, viewer.login)
-        store.putUser(tokens)
-        log.info("Signed in {} ({})", viewer.login, userId)
-        return tokens
+        check(t.error == null) { "GitHub refused the sign-in code: ${t.error}" }
+        val viewer = github.viewer(checkNotNull(t.accessToken))
+        store.putUser(t.toUserTokens(viewer.id, viewer.person.username))
+        log.info("Signed in {} ({})", viewer.person.username, viewer.id)
+        return store.newSession(viewer.id)
     }
 
-    /** A current access token for the user, refreshed first if it's close to expiring. */
-    suspend fun accessToken(userId: Long): UserTokens {
-        val current = store.user(userId) ?: throw NotSignedIn("No tokens for user $userId")
-        if (current.accessExpiresAt - now() > REFRESH_MARGIN_SECONDS) return current
-        return refresh(userId)
-    }
-
-    /** Refreshes every user's tokens that expire within the next hour. Run on a timer. */
-    suspend fun refreshExpiring() {
-        for (u in store.allUsers()) {
-            if (u.accessExpiresAt - now() < 3600) {
-                runCatching { refresh(u.userId) }.onFailure { log.warn("Refresh failed for {}: {}", u.login, it.message) }
-            }
+    /**
+     * Runs [work] with the session's user and a current access token. Throws [NotSignedIn]
+     * if there's no such session, or if GitHub rejects the token, in which case the user's
+     * tokens are deleted.
+     */
+    suspend fun <T> asUser(sessionId: String?, work: suspend (UserTokens) -> T): T {
+        val userId = sessionId?.let { store.session(it)?.userId } ?: throw NotSignedIn("No session")
+        val tokens = freshTokens(userId)
+        try {
+            return work(tokens)
+        } catch (e: NotSignedIn) {
+            // GitHub no longer accepts the token: the user revoked otoscope, or it was reset.
+            forget(userId)
+            throw e
         }
     }
 
-    private suspend fun refresh(userId: Long): UserTokens = refreshLocks.getOrPut(userId) { Mutex() }.withLock {
-        val current = store.user(userId) ?: throw NotSignedIn("No tokens for user $userId")
-        if (current.accessExpiresAt - now() > REFRESH_MARGIN_SECONDS) return current
-        if (current.refreshExpiresAt <= now()) {
-            store.deleteUser(userId)
-            throw NotSignedIn("Refresh token expired")
-        }
-        val t = try {
-            tokenRequest("grant_type" to "refresh_token", "refresh_token" to current.refreshToken)
-        } catch (e: TokenError) {
-            if (e.code == "bad_refresh_token") store.deleteUser(userId)
-            throw NotSignedIn("Refresh failed: ${e.code}")
-        }
-        t.toUserTokens(current.userId, current.login).also { store.putUser(it); log.info("Refreshed tokens for {}", current.login) }
-    }
-
-    /** Signs the user out everywhere: revokes the token on GitHub and deletes it here. */
-    suspend fun signOut(userId: Long) {
-        val tokens = store.user(userId)
+    /** Signs the session's user out everywhere: revokes the token on GitHub and deletes it here. */
+    suspend fun signOut(sessionId: String?) {
+        val userId = sessionId?.let { store.session(it)?.userId } ?: return
+        val tokens = store.user(userId) ?: return
         store.deleteUser(userId)
-        if (tokens != null) {
-            runCatching {
-                http.delete("https://api.github.com/applications/${config.githubClientId}/token") {
-                    basicAuth(config.githubClientId, config.githubClientSecret)
-                    header("Accept", "application/vnd.github+json")
-                    contentType(ContentType.Application.Json)
-                    setBody(mapOf("access_token" to tokens.accessToken))
-                }
-            }.onFailure { log.warn("Couldn't revoke token on GitHub: {}", it.message) }
-            log.info("Signed out {}", tokens.login)
-        }
+        runCatching {
+            http.delete("https://api.github.com/applications/${config.githubClientId}/token") {
+                basicAuth(config.githubClientId, config.githubClientSecret)
+                header("Accept", "application/vnd.github+json")
+                contentType(ContentType.Application.Json)
+                setBody(mapOf("access_token" to tokens.accessToken))
+            }
+        }.onFailure { log.warn("Couldn't revoke token on GitHub: {}", it.message) }
+        log.info("Signed out {}", tokens.login)
     }
 
-    /** The user revoked otoscope on GitHub, or GitHub rejected their token. */
+    /** Deletes the user's tokens and sessions, e.g. when they revoke otoscope on GitHub. */
     suspend fun forget(userId: Long) {
         store.deleteUser(userId)
         log.info("Deleted tokens for user {}", userId)
     }
 
-    private class TokenError(val code: String, description: String?) : Exception("$code: $description")
-
-    private suspend fun tokenRequest(vararg extra: Pair<String, String>): TokenResponse {
-        val r: TokenResponse = http.submitForm(
-            "https://github.com/login/oauth/access_token",
-            parameters {
-                append("client_id", config.githubClientId)
-                append("client_secret", config.githubClientSecret)
-                extra.forEach { (k, v) -> append(k, v) }
-            },
-        ) { header("Accept", "application/json") }.body()
-        if (r.error != null || r.accessToken == null) throw TokenError(r.error ?: "no_token", r.errorDescription)
-        return r
+    /** The user's tokens, refreshed first if the access token is close to expiring. */
+    private suspend fun freshTokens(userId: Long): UserTokens = refreshLocks.getOrPut(userId) { Mutex() }.withLock {
+        val current = store.user(userId) ?: throw NotSignedIn("No tokens for user $userId")
+        if (current.accessExpiresAt - now() > REFRESH_MARGIN_SECONDS) return current
+        if (current.refreshExpiresAt <= now()) {
+            forget(userId)
+            throw NotSignedIn("Refresh token expired")
+        }
+        val t = tokenRequest("grant_type" to "refresh_token", "refresh_token" to current.refreshToken)
+        if (t.error != null) {
+            if (t.error == "bad_refresh_token") forget(userId)
+            throw NotSignedIn("Refresh failed: ${t.error}")
+        }
+        t.toUserTokens(current.userId, current.login).also { store.putUser(it); log.info("Refreshed tokens for {}", current.login) }
     }
 
-    // The App has "Expire user authorization tokens" on, so GitHub always sends both expiries.
+    private suspend fun tokenRequest(vararg extra: Pair<String, String>): TokenResponse = http.submitForm(
+        "https://github.com/login/oauth/access_token",
+        parameters {
+            append("client_id", config.githubClientId)
+            append("client_secret", config.githubClientSecret)
+            extra.forEach { (k, v) -> append(k, v) }
+        },
+    ) { header("Accept", "application/json") }.body()
+
     private fun TokenResponse.toUserTokens(userId: Long, login: String) = UserTokens(
         userId = userId,
         login = login,
-        accessToken = accessToken!!,
+        accessToken = checkNotNull(accessToken) { "GitHub sent no access_token" },
+        // The App has "Expire user authorization tokens" on, so GitHub always sends both expiries.
         accessExpiresAt = now() + checkNotNull(expiresIn) { "GitHub sent no expires_in; is token expiry off in the App settings?" },
         refreshToken = checkNotNull(refreshToken) { "GitHub sent no refresh_token" },
         refreshExpiresAt = now() + checkNotNull(refreshTokenExpiresIn) { "GitHub sent no refresh_token_expires_in" },
+    )
+
+    /** GitHub's answer from the token endpoint: tokens, or an error code. */
+    @Serializable
+    private data class TokenResponse(
+        @SerialName("access_token") val accessToken: String? = null,
+        @SerialName("expires_in") val expiresIn: Long? = null,
+        @SerialName("refresh_token") val refreshToken: String? = null,
+        @SerialName("refresh_token_expires_in") val refreshTokenExpiresIn: Long? = null,
+        val error: String? = null,
     )
 
     private companion object {
@@ -156,3 +144,5 @@ class GitHubAuth(
     }
 }
 
+/** Answered as 401: there's no session, or GitHub no longer accepts the user's tokens. */
+class NotSignedIn(message: String) : Exception(message)

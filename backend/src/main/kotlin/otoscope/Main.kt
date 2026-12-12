@@ -20,6 +20,7 @@ import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
+import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
@@ -33,8 +34,6 @@ import io.ktor.server.sessions.sessions
 import io.ktor.server.sessions.set
 import io.ktor.server.util.getOrFail
 import io.ktor.utils.io.toByteArray
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
@@ -63,9 +62,8 @@ fun main() {
 fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient()) {
     val log = LoggerFactory.getLogger("otoscope")
     val store = TokenStore(config.dataDir.resolve("tokens.enc"), config.tokenKey)
-    val graphql = gitHubGraphQL(http)
-    val auth = GitHubAuth(config, store, http, graphql)
-    val github = GitHubApi(auth, graphql)
+    val github = GitHubApi(http)
+    val auth = GitHubAuth(config, store, http, github)
     val webhooks = WebhookHandler(WebhookVerifier(config.webhookSecret), auth)
     val random = SecureRandom()
 
@@ -101,19 +99,6 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
         }
     }
 
-    // Keep tokens fresh so a refresh token is never left to lapse.
-    launch {
-        while (true) {
-            delay(30.minutes)
-            auth.refreshExpiring()
-        }
-    }
-
-    suspend fun ApplicationCall.userId(): Long {
-        val cookie = sessions.get<SessionCookie>() ?: throw NotSignedIn("No session")
-        return store.session(cookie.id)?.userId ?: throw NotSignedIn("Session ended")
-    }
-
     routing {
         get("/healthz") { call.respondText("ok") }
 
@@ -133,12 +118,11 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
                     call.respondText("Sign-in failed. Go back to otoscope and try again.", status = HttpStatusCode.BadRequest)
                     return@get
                 }
-                val user = auth.completeSignIn(code)
-                call.sessions.set(SessionCookie(store.newSession(user.userId)))
+                call.sessions.set(SessionCookie(auth.completeSignIn(code)))
                 call.respondRedirect(expected.returnTo)
             }
             post("/logout") {
-                runCatching { call.userId() }.getOrNull()?.let { auth.signOut(it) }
+                auth.signOut(call.sessions.get<SessionCookie>()?.id)
                 call.sessions.clear<SessionCookie>()
                 call.respond(HttpStatusCode.NoContent)
             }
@@ -159,18 +143,12 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
         }
 
         route("/api") {
-            get("/GetViewer") {
-                call.respond(GetViewerResponse(viewer = github.viewer(call.userId())))
-            }
-            get("/ListChangeLists") {
-                call.respond(ListChangeListsResponse(changeLists = github.listChangeLists(call.userId())))
-            }
-            get("/GetChangeList") {
-                val userId = call.userId()
+            read("GetViewer", auth) { GetViewerResponse(viewer = github.viewer(it.accessToken).person) }
+            read("ListChangeLists", auth) { ListChangeListsResponse(changeLists = github.listChangeLists(it)) }
+            read("GetChangeList", auth) {
                 // getOrFail answers 400 when a parameter is missing or not a number.
-                val query = call.request.queryParameters
-                val ref = ChangeListRef(query.getOrFail("owner"), query.getOrFail("repo"), query.getOrFail<Int>("changeListNumber"))
-                call.respond(github.getChangeList(userId, ref))
+                val query = request.queryParameters
+                github.getChangeList(it, ChangeListRef(query.getOrFail("owner"), query.getOrFail("repo"), query.getOrFail<Int>("changeListNumber")))
             }
         }
 
@@ -182,6 +160,15 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             }
         }
     }
+}
+
+/** Serves GET /api/<name>, answering with what [answer] returns as the signed-in user. */
+private inline fun <reified T : Any> Route.read(
+    name: String,
+    auth: GitHubAuth,
+    crossinline answer: suspend ApplicationCall.(UserTokens) -> T,
+) = get("/$name") {
+    call.respond(auth.asUser(call.sessions.get<SessionCookie>()?.id) { call.answer(it) })
 }
 
 fun defaultHttpClient() = HttpClient(CIO) {

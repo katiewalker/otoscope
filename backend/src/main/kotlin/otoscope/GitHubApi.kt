@@ -15,78 +15,63 @@ import otoscope.github.graphql.SearchChangeListsQuery
 import otoscope.github.graphql.ViewerQuery
 
 /**
- * GitHub's GraphQL API, with requests sent through [http].
+ * GitHub's GraphQL API, called with a user's access token. Nothing is cached, so losing
+ * access on GitHub takes effect on the next call. Throws [NotSignedIn] if GitHub rejects
+ * the token, and [NotFound] if the user can't see what they asked for.
  *
  * ```
- * val graphql = gitHubGraphQL(http)
- * val viewer = graphql.queryAs(token, ViewerQuery()).viewer
+ * val github = GitHubApi(http)
+ * val me: Person = github.viewer(accessToken).person
+ * val waiting: List<ChangeListSummary> = github.listChangeLists(user)
+ * val cl = github.getChangeList(user, ChangeListRef("acme", "widgets", 1))
  * ```
  */
-fun gitHubGraphQL(http: HttpClient): ApolloClient =
-    ApolloClient.Builder().serverUrl("https://api.github.com/graphql").httpEngine(KtorHttpEngine(http)).build()
+class GitHubApi(http: HttpClient) {
+    private val apollo = ApolloClient.Builder()
+        .serverUrl("https://api.github.com/graphql")
+        .httpEngine(KtorHttpEngine(http))
+        .build()
 
-/** Runs [query] as the owner of [token]. Throws [NotSignedIn] if GitHub rejects the token. */
-suspend fun <D : Query.Data> ApolloClient.queryAs(token: String, query: Query<D>): D {
-    val response = query(query).addHttpHeader("Authorization", "Bearer $token").execute()
-    response.exception?.let { e ->
-        if (e is ApolloHttpException && e.statusCode == 401) throw NotSignedIn("GitHub rejected the token")
-        throw e
-    }
-    // A repo or CL the user can't see comes back as null data plus a NOT_FOUND error; callers turn the null into NotFound.
-    val errors = response.errors.orEmpty().filter { it.extensions?.get("type") != "NOT_FOUND" }
-    if (errors.isNotEmpty()) error("GitHub GraphQL errors: ${errors.joinToString { it.message }}")
-    return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
-}
+    /** The token's owner: their GitHub user ID, and how to show them. */
+    data class Viewer(val id: Long, val person: Person)
 
-/** The CL doesn't exist, or the user can't see it. */
-class NotFound(message: String) : Exception(message)
-
-/**
- * GitHub's API, called as the signed-in user. Nothing is cached, so losing access
- * on GitHub takes effect on the next call.
- *
- * ```
- * val me: Person = github.viewer(userId)
- * val waiting: List<ChangeListSummary> = github.listChangeLists(userId)
- * val cl = github.getChangeList(userId, ChangeListRef("acme", "widgets", 1))
- * ```
- */
-class GitHubApi(private val auth: GitHubAuth, private val graphql: ApolloClient) {
-    suspend fun viewer(userId: Long): Person {
-        val viewer = query(userId, ViewerQuery()).viewer
-        return Person(username = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl)
+    suspend fun viewer(accessToken: String): Viewer {
+        val viewer = query(accessToken, ViewerQuery()).viewer
+        val id = checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
+        return Viewer(id, Person(username = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl))
     }
 
     /** ListChangeLists: one search for CLs the user is asked to review or has reviewed. */
-    suspend fun listChangeLists(userId: Long): List<ChangeListSummary> {
-        val login = auth.accessToken(userId).login
+    suspend fun listChangeLists(user: UserTokens): List<ChangeListSummary> {
         val facts = mutableListOf<ChangeListFacts>()
         var after: String? = null
         repeat(MAX_PAGES) {
-            val search = query(userId, SearchChangeListsQuery(SEARCH, login, Optional.presentIfNotNull(after))).search
-            search.nodes.orEmpty().mapNotNullTo(facts) { it?.onPullRequest?.changeListFields?.toFacts(login) }
-            if (!search.pageInfo.hasNextPage) return waitingOnUser(facts, login)
+            val search = query(user.accessToken, SearchChangeListsQuery(SEARCH, user.login, Optional.presentIfNotNull(after))).search
+            search.nodes.orEmpty().mapNotNullTo(facts) { it?.onPullRequest?.changeListFields?.toFacts(user.login) }
+            if (!search.pageInfo.hasNextPage) return waitingOnUser(facts, user.login)
             after = search.pageInfo.endCursor
         }
-        return waitingOnUser(facts, login)
+        return waitingOnUser(facts, user.login)
     }
 
-    /** GetChangeList (M1): summary and description only. Throws NotFound if the user can't see the CL. */
-    suspend fun getChangeList(userId: Long, ref: ChangeListRef): GetChangeListResponse {
-        val login = auth.accessToken(userId).login
-        val pr = query(userId, GetChangeListQuery(ref.owner, ref.repo, ref.changeListNumber, login))
+    /** GetChangeList (M1): summary and description only. */
+    suspend fun getChangeList(user: UserTokens, ref: ChangeListRef): GetChangeListResponse {
+        val pr = query(user.accessToken, GetChangeListQuery(ref.owner, ref.repo, ref.changeListNumber, user.login))
             .repository?.pullRequest ?: throw NotFound("No CL ${ref.owner}/${ref.repo}#${ref.changeListNumber}")
-        return GetChangeListResponse(summary = summarize(pr.changeListFields.toFacts(login)), descriptionHtml = pr.bodyHTML)
+        return GetChangeListResponse(summary = summarize(pr.changeListFields.toFacts(user.login)), descriptionHtml = pr.bodyHTML)
     }
 
-    private suspend fun <D : Query.Data> query(userId: Long, query: Query<D>): D =
-        try {
-            graphql.queryAs(auth.accessToken(userId).accessToken, query)
-        } catch (e: NotSignedIn) {
-            // GitHub no longer accepts the token: the user revoked otoscope, or it was reset.
-            auth.forget(userId)
+    private suspend fun <D : Query.Data> query(accessToken: String, query: Query<D>): D {
+        val response = apollo.query(query).addHttpHeader("Authorization", "Bearer $accessToken").execute()
+        response.exception?.let { e ->
+            if (e is ApolloHttpException && e.statusCode == 401) throw NotSignedIn("GitHub rejected the token")
             throw e
         }
+        // A repo or CL the user can't see comes back as null data plus a NOT_FOUND error; callers turn the null into NotFound.
+        val errors = response.errors.orEmpty().filter { it.extensions?.get("type") != "NOT_FOUND" }
+        if (errors.isNotEmpty()) error("GitHub GraphQL errors: ${errors.joinToString { it.message }}")
+        return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
+    }
 
     private companion object {
         // ISSUE_ADVANCED is needed: the older ISSUE type returns nothing for this query (found in M0).
@@ -95,3 +80,6 @@ class GitHubApi(private val auth: GitHubAuth, private val graphql: ApolloClient)
         const val MAX_PAGES = 8
     }
 }
+
+/** Answered as 404: the CL doesn't exist, or the user can't see it. */
+class NotFound(message: String) : Exception(message)
