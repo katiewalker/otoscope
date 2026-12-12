@@ -66,9 +66,14 @@ def login(a):
 def review(a):
     owner, name = a.repo.split("/")
     pr = gql("""query($o:String!,$n:String!,$pr:Int!){repository(owner:$o,name:$n){
-        pullRequest(number:$pr){id headRefOid}}}""", o=owner, n=name, pr=a.pr)
+        pullRequest(number:$pr){id headRefOid reviewThreads(first:20){nodes{id path line
+        comments(first:1){nodes{author{login}}}}}}}}""", o=owner, n=name, pr=a.pr)
     pr = pr["repository"]["pullRequest"]
     print("PR", pr["id"], "head", pr["headRefOid"][:10])
+    if not a.reply_to_thread and pr["reviewThreads"]["nodes"]:
+        t = pr["reviewThreads"]["nodes"][0]
+        a.reply_to_thread = t["id"]
+        print("replying to existing thread", t["id"], t["path"], t["line"])
 
     rv = gql("""mutation($pr:ID!,$c:GitObjectID!){addPullRequestReview(input:{
         pullRequestId:$pr,commitOID:$c}){pullRequestReview{id state}}}""",
