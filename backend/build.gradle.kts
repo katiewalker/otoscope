@@ -3,8 +3,6 @@ plugins {
     id("io.ktor.plugin") version "3.6.2"
 }
 
-repositories { mavenCentral() }
-
 kotlin { jvmToolchain(21) }
 
 application { mainClass.set("otoscope.MainKt") }
