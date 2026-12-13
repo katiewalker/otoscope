@@ -16,7 +16,7 @@ import otoscope.api.model.Person
 import otoscope.api.model.Reason
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class GitHubApiTest {
@@ -33,14 +33,17 @@ class GitHubApiTest {
         status = HttpStatusCode.Unauthorized
         answers += """{"message":"Bad credentials"}"""
 
-        assertFailsWith<NotSignedIn> { runBlocking { github.viewer("ghu_revoked") } }
+        val error = runCatching { runBlocking { github.viewer("ghu_revoked") } }.exceptionOrNull()
+
+        assertIs<NotSignedIn>(error)
     }
 
     @Test fun `Fail the call when GitHub answers with GraphQL errors`() {
         answers += """{"data":null,"errors":[{"message":"Something went wrong"}]}"""
 
-        val e = assertFailsWith<IllegalStateException> { runBlocking { github.viewer("ghu_rin") } }
+        val e = runCatching { runBlocking { github.viewer("ghu_rin") } }.exceptionOrNull()
 
+        assertIs<IllegalStateException>(e)
         assertEquals("GitHub GraphQL errors: Something went wrong", e.message)
     }
 

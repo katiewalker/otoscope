@@ -4,7 +4,7 @@ import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
@@ -33,7 +33,9 @@ class TokenStoreTest {
         val differentKey = ByteArray(32) { 9 }
         runBlocking { TokenStore(file, key).putUser(tokens(userId = 42)) }
 
-        assertFailsWith<Exception> { TokenStore(file, differentKey) }
+        val error = runCatching { TokenStore(file, differentKey) }.exceptionOrNull()
+
+        assertIs<Exception>(error)
     }
 
     private val file = Files.createTempDirectory("tokens").resolve("tokens.enc")

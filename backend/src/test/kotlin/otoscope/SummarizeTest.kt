@@ -8,25 +8,24 @@ import otoscope.api.model.Reason
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 class SummarizeTest {
     @Test fun `Show "not reviewed yet" and "opened" for a CL the user hasn't reviewed`() {
         val cl = facts(openedAt = hour(1), latestCommitAt = hour(0))
 
-        val s = summary(cl)
+        val s = summarize(cl)
 
-        assertEquals(Reason.NOT_REVIEWED_YET, s.reason)
-        assertEquals(Activity(ActivityKind.OPENED, hour(1).toString()), s.lastActivity)
+        assertEquals(Reason.NOT_REVIEWED_YET, s?.reason)
+        assertEquals(Activity(ActivityKind.OPENED, hour(1).toString()), s?.lastActivity)
     }
 
     @Test fun `Show "pushed" when the author pushed after opening a CL the user hasn't reviewed`() {
         val cl = facts(openedAt = hour(0), latestCommitAt = hour(5))
 
-        val s = summary(cl)
+        val s = summarize(cl)
 
-        assertEquals(Reason.NOT_REVIEWED_YET, s.reason)
-        assertEquals(Activity(ActivityKind.PUSHED, hour(5).toString()), s.lastActivity)
+        assertEquals(Reason.NOT_REVIEWED_YET, s?.reason)
+        assertEquals(Activity(ActivityKind.PUSHED, hour(5).toString()), s?.lastActivity)
     }
 
     @Test fun `Leave a CL off the list when nothing happened after the user's review`() {
@@ -40,19 +39,19 @@ class SummarizeTest {
     @Test fun `Bring a CL back for another round when the author pushes after the review`() {
         val cl = facts(openedAt = hour(0), latestCommitAt = hour(3), reviewedAt = hour(2))
 
-        val s = summary(cl)
+        val s = summarize(cl)
 
-        assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s.reason)
-        assertEquals(Activity(ActivityKind.PUSHED, hour(3).toString()), s.lastActivity)
+        assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s?.reason)
+        assertEquals(Activity(ActivityKind.PUSHED, hour(3).toString()), s?.lastActivity)
     }
 
     @Test fun `Bring a CL back for another round when the author replies after the review`() {
         val cl = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2), replies = listOf(hour(1), hour(4)))
 
-        val s = summary(cl)
+        val s = summarize(cl)
 
-        assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s.reason)
-        assertEquals(Activity(ActivityKind.REPLIED, hour(4).toString()), s.lastActivity)
+        assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s?.reason)
+        assertEquals(Activity(ActivityKind.REPLIED, hour(4).toString()), s?.lastActivity)
     }
 
     @Test fun `Ignore author replies from before the review`() {
@@ -66,10 +65,10 @@ class SummarizeTest {
     @Test fun `Bring a CL back for another round when the author asks for another review without pushing`() {
         val cl = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2), requestedAt = listOf(hour(0), hour(6)))
 
-        val s = summary(cl)
+        val s = summarize(cl)
 
-        assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s.reason)
-        assertEquals(Activity(ActivityKind.REVIEW_REQUESTED, hour(6).toString()), s.lastActivity)
+        assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s?.reason)
+        assertEquals(Activity(ActivityKind.REVIEW_REQUESTED, hour(6).toString()), s?.lastActivity)
     }
 
     @Test fun `Ignore review requests from before the review`() {
@@ -118,7 +117,4 @@ class SummarizeTest {
         reviewRequestedAt = requestedAt,
         authorRepliesAt = replies,
     )
-
-    /** A CL that's on the list (not waiting on the author). */
-    private fun summary(f: ChangeListFacts) = assertNotNull(summarize(f))
 }
