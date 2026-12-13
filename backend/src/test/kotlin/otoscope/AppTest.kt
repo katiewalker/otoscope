@@ -20,11 +20,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppTest {
-    @Test fun `Keep the user signed in across a restart, and delete their tokens when they sign out`() {
+    @Test fun `Keep the user signed in across a restart`() {
         val dir = Files.createTempDirectory("otoscope")
         var cookie = ""
         testApplication {
@@ -39,19 +38,24 @@ class AppTest {
         testApplication {
             application { otoscope(config(dir), fakeGitHub) }
             assertEquals(HttpStatusCode.OK, client.get("/api/GetViewer") { header(HttpHeaders.Cookie, cookie) }.status)
-            val out = noRedirects().post("/auth/logout") { header(HttpHeaders.Cookie, cookie) }
-            assertEquals(HttpStatusCode.NoContent, out.status)
-            assertEquals(HttpStatusCode.Unauthorized, client.get("/api/GetViewer") { header(HttpHeaders.Cookie, cookie) }.status)
         }
-        assertNull(tokensOnDisk(dir))
     }
 
-    @Test fun `Reject a cookie from before the user signed out, even after they sign in again`() = testApplication {
-        application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
-        val beforeSignOut = signIn()
-        noRedirects().post("/auth/logout") { header(HttpHeaders.Cookie, beforeSignOut) }
-        signIn()
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/GetViewer") { header(HttpHeaders.Cookie, beforeSignOut) }.status)
+    @Test fun `Sign out only the browser that signs out, and keep the user's tokens for their other browsers`() {
+        val dir = Files.createTempDirectory("otoscope")
+        testApplication {
+            application { otoscope(config(dir), fakeGitHub) }
+            val laptop = signIn()
+            val phone = signIn()
+
+            val out = noRedirects().post("/auth/logout") { header(HttpHeaders.Cookie, laptop) }
+            assertEquals(HttpStatusCode.NoContent, out.status)
+            val cleared = out.headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("otoscope_session=") }
+            assertTrue("Max-Age=0" in cleared, cleared)
+
+            assertEquals(HttpStatusCode.OK, client.get("/api/GetViewer") { header(HttpHeaders.Cookie, phone) }.status)
+        }
+        assertEquals(ACCESS_TOKEN_FROM_SIGN_IN, tokensOnDisk(dir)?.accessToken)
     }
 
     @Test fun `Answer 401 to API calls from a browser that isn't signed in`() = testApplication {
