@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
+import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -25,8 +26,8 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * ```
  * redirect(auth.authorizeUrl(state))               // send the browser to GitHub
- * val sessionId = auth.completeSignIn(code)        // on the callback; goes in the cookie
- * val me = auth.asUser(sessionId) { github.viewer(it.accessToken) }
+ * val signIn = auth.completeSignIn(code)           // on the callback; goes in the cookie
+ * val me = auth.asUser(signIn) { github.viewer(it.accessToken) }
  * ```
  */
 class GitHubAuth(
@@ -38,6 +39,7 @@ class GitHubAuth(
 ) {
     private val log = LoggerFactory.getLogger(GitHubAuth::class.java)
     private val refreshLocks = ConcurrentHashMap<Long, Mutex>()
+    private val random = SecureRandom()
 
     fun authorizeUrl(state: String): String = URLBuilder("https://github.com/login/oauth/authorize").apply {
         parameters.append("client_id", config.githubClientId)
@@ -45,23 +47,26 @@ class GitHubAuth(
         parameters.append("state", state)
     }.buildString()
 
-    /** Exchanges the code from the callback for tokens, saves them and returns a new session ID. */
-    suspend fun completeSignIn(code: String): String {
+    /** Exchanges the code from the callback for tokens, saves them and returns who signed in. */
+    suspend fun completeSignIn(code: String): SignIn {
         val t = tokenRequest("code" to code, "redirect_uri" to config.callbackUrl)
         check(t.error == null) { "GitHub refused the sign-in code: ${t.error}" }
         val viewer = github.viewer(checkNotNull(t.accessToken))
-        store.putUser(t.toUserTokens(viewer.id, viewer.person.username))
+        // Keep the sign-in ID while the user stays signed in, so other browsers stay signed in too.
+        val signInId = store.user(viewer.id)?.signInId ?: ByteArray(16).also(random::nextBytes).toHex()
+        store.putUser(t.toUserTokens(viewer.id, viewer.person.username, signInId))
         log.info("Signed in {} ({})", viewer.person.username, viewer.id)
-        return store.newSession(viewer.id)
+        return SignIn(viewer.id, signInId)
     }
 
     /**
-     * Runs [work] with the session's user and a current access token. Throws [NotSignedIn]
-     * if there's no such session, or if GitHub rejects the token, in which case the user's
+     * Runs [work] with the signed-in user and a current access token. Throws [NotSignedIn]
+     * if they've signed out since, or if GitHub rejects the token, in which case the user's
      * tokens are deleted.
      */
-    suspend fun <T> asUser(sessionId: String?, work: suspend (UserTokens) -> T): T {
-        val userId = sessionId?.let { store.session(it)?.userId } ?: throw NotSignedIn("No session")
+    suspend fun <T> asUser(signIn: SignIn?, work: suspend (UserTokens) -> T): T {
+        val userId = signIn?.takeIf { store.user(it.userId)?.signInId == it.signInId }?.userId
+            ?: throw NotSignedIn("Not signed in")
         val tokens = freshTokens(userId)
         try {
             return work(tokens)
@@ -72,11 +77,10 @@ class GitHubAuth(
         }
     }
 
-    /** Signs the session's user out everywhere: revokes the token on GitHub and deletes it here. */
-    suspend fun signOut(sessionId: String?) {
-        val userId = sessionId?.let { store.session(it)?.userId } ?: return
-        val tokens = store.user(userId) ?: return
-        store.deleteUser(userId)
+    /** Signs the user out everywhere: revokes the token on GitHub and deletes it here. */
+    suspend fun signOut(signIn: SignIn?) {
+        val tokens = signIn?.let { store.user(it.userId) }?.takeIf { it.signInId == signIn.signInId } ?: return
+        store.deleteUser(tokens.userId)
         runCatching {
             http.delete("https://api.github.com/applications/${config.githubClientId}/token") {
                 basicAuth(config.githubClientId, config.githubClientSecret)
@@ -107,7 +111,7 @@ class GitHubAuth(
             if (t.error == "bad_refresh_token") forget(userId)
             throw NotSignedIn("Refresh failed: ${t.error}")
         }
-        t.toUserTokens(current.userId, current.login).also { store.putUser(it); log.info("Refreshed tokens for {}", current.login) }
+        t.toUserTokens(current.userId, current.login, current.signInId).also { store.putUser(it); log.info("Refreshed tokens for {}", current.login) }
     }
 
     private suspend fun tokenRequest(vararg extra: Pair<String, String>): TokenResponse = http.submitForm(
@@ -119,7 +123,7 @@ class GitHubAuth(
         },
     ) { header("Accept", "application/json") }.body()
 
-    private fun TokenResponse.toUserTokens(userId: Long, login: String) = UserTokens(
+    private fun TokenResponse.toUserTokens(userId: Long, login: String, signInId: String) = UserTokens(
         userId = userId,
         login = login,
         accessToken = checkNotNull(accessToken) { "GitHub sent no access_token" },
@@ -127,6 +131,7 @@ class GitHubAuth(
         accessExpiresAt = now() + checkNotNull(expiresIn) { "GitHub sent no expires_in; is token expiry off in the App settings?" },
         refreshToken = checkNotNull(refreshToken) { "GitHub sent no refresh_token" },
         refreshExpiresAt = now() + checkNotNull(refreshTokenExpiresIn) { "GitHub sent no refresh_token_expires_in" },
+        signInId = signInId,
     )
 
     /** GitHub's answer from the token endpoint: tokens, or an error code. */
@@ -144,5 +149,9 @@ class GitHubAuth(
     }
 }
 
-/** Answered as 401: there's no session, or GitHub no longer accepts the user's tokens. */
+/** Who a browser is signed in as. Kept in the signed session cookie, so the server stores no sessions. */
+@Serializable
+data class SignIn(val userId: Long, val signInId: String)
+
+/** Answered as 401: the browser isn't signed in, or GitHub no longer accepts the user's tokens. */
 class NotSignedIn(message: String) : Exception(message)

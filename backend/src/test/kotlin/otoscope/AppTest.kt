@@ -107,6 +107,16 @@ class AppTest {
         assertNull(runBlocking { reread.user(42) })
     }
 
+    @Test fun `a cookie from before signing out stays signed out after signing in again`() = testApplication {
+        application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
+        val old = signIn()
+        val second = signIn()
+        assertEquals(HttpStatusCode.OK, client.get("/api/GetViewer") { header(HttpHeaders.Cookie, old) }.status)
+        noRedirects().post("/auth/logout") { header(HttpHeaders.Cookie, second) }
+        signIn()
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/GetViewer") { header(HttpHeaders.Cookie, old) }.status)
+    }
+
     @Test fun `api calls need a session`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
         val r = client.get("/api/GetViewer")
