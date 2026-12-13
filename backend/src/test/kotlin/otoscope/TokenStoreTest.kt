@@ -9,31 +9,37 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class TokenStoreTest {
-    @Test fun `survives a restart and is encrypted on disk`() = runBlocking<Unit> {
-        val file = Files.createTempDirectory("tokens").resolve("tokens.enc")
+    @Test fun `Encrypt the tokens on disk, and read them back after a restart`() = runBlocking<Unit> {
         val store = TokenStore(file, key)
-        store.putUser(tokens)
+        store.putUser(rin)
 
         val bytes = Files.readAllBytes(file).decodeToString(throwOnInvalidSequence = false)
-        assertFalse("ghu_secret" in bytes)
-        assertEquals(tokens, TokenStore(file, key).user(42))
+        assertFalse(rin.accessToken in bytes)
+        assertEquals(rin, TokenStore(file, key).user(rin.userId))
     }
 
-    @Test fun `deleting a user is saved`() = runBlocking<Unit> {
-        val file = Files.createTempDirectory("tokens").resolve("tokens.enc")
+    @Test fun `Save the deletion when a user's tokens are deleted`() = runBlocking<Unit> {
         val store = TokenStore(file, key)
-        store.putUser(tokens)
-        store.deleteUser(42)
-        assertNull(store.user(42))
-        assertNull(TokenStore(file, key).user(42))
+        store.putUser(rin)
+        store.deleteUser(rin.userId)
+        assertNull(store.user(rin.userId))
+        assertNull(TokenStore(file, key).user(rin.userId))
     }
 
-    @Test fun `wrong key can't read the file`() {
-        val file = Files.createTempDirectory("tokens").resolve("tokens.enc")
-        runBlocking { TokenStore(file, key).putUser(tokens) }
-        assertFailsWith<Exception> { TokenStore(file, ByteArray(32)) }
+    @Test fun `Refuse to open the file with a different key`() {
+        runBlocking { TokenStore(file, key).putUser(rin) }
+        assertFailsWith<Exception> { TokenStore(file, ByteArray(32) { 9 }) }
     }
 
+    private val file = Files.createTempDirectory("tokens").resolve("tokens.enc")
     private val key = ByteArray(32) { it.toByte() }
-    private val tokens = UserTokens(42, "rin-reviewer", "ghu_secret", 1000, "ghr_secret", 2000, signInId = "s1")
+    private val rin = UserTokens(
+        userId = 42,
+        login = "rin-reviewer",
+        accessToken = "ghu_rin_secret",
+        accessExpiresAt = 1000,
+        refreshToken = "ghr_rin_secret",
+        refreshExpiresAt = 2000,
+        signInId = "rin-sign-in",
+    )
 }

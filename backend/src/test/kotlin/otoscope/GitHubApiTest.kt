@@ -13,20 +13,20 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class GitHubApiTest {
-    @Test fun `viewer asks GitHub with the user's token and returns who they are`() = runBlocking<Unit> {
+    @Test fun `Send the user's token to GitHub, and return who GitHub says they are`() = runBlocking<Unit> {
         answer = """{"data":{"viewer":{"databaseId":42,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"https://avatars.example/rin.png"}}}"""
-        val viewer = github.viewer("ghu_rin")
-        assertEquals(GitHubApi.Viewer(42, Person(username = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")), viewer)
+        val viewer = github.viewer(accessToken = "ghu_rin")
         assertEquals("Bearer ghu_rin", authorization)
+        assertEquals(GitHubApi.Viewer(42, Person(username = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")), viewer)
     }
 
-    @Test fun `a token GitHub rejects means the user isn't signed in`() {
+    @Test fun `Throw NotSignedIn when GitHub rejects the token`() {
         status = HttpStatusCode.Unauthorized
         answer = """{"message":"Bad credentials"}"""
         assertFailsWith<NotSignedIn> { runBlocking { github.viewer("ghu_revoked") } }
     }
 
-    @Test fun `GraphQL errors fail the call`() {
+    @Test fun `Fail the call when GitHub answers with GraphQL errors`() {
         answer = """{"data":null,"errors":[{"message":"Something went wrong"}]}"""
         val e = assertFailsWith<IllegalStateException> { runBlocking { github.viewer("ghu_rin") } }
         assertEquals("GitHub GraphQL errors: Something went wrong", e.message)
