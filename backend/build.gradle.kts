@@ -1,6 +1,3 @@
-import java.net.URI
-import java.security.MessageDigest
-
 plugins {
     kotlin("jvm") version "2.3.21"
     kotlin("plugin.serialization") version "2.3.21"
@@ -30,34 +27,20 @@ openApiGenerate {
 sourceSets.main { kotlin.srcDir(apiModels.map { it.dir("src/main/kotlin") }) }
 tasks.compileKotlin { dependsOn(tasks.openApiGenerate) }
 
-// GitHub's GraphQL schema, from the @octokit/graphql-schema npm package, checked against its published SHA-1.
-val githubSchemaVersion = "16.0.0"
-val githubSchemaSha1 = "875150649a29e7609cd3ad5419c70b109225f596"
-val githubSchemaDir = layout.buildDirectory.dir("github-schema")
-val downloadGitHubSchema by tasks.registering {
-    val out = githubSchemaDir.map { it.file("schema.graphqls") }
-    outputs.file(out)
-    inputs.property("version", githubSchemaVersion)
-    doLast {
-        val url = "https://registry.npmjs.org/@octokit/graphql-schema/-/graphql-schema-$githubSchemaVersion.tgz"
-        val bytes = URI(url).toURL().readBytes()
-        val sha1 = MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
-        check(sha1 == githubSchemaSha1) { "SHA-1 of $url is $sha1, expected $githubSchemaSha1" }
-        val tgz = temporaryDir.resolve("schema.tgz").apply { writeBytes(bytes) }
-        val schema = tarTree(resources.gzip(tgz)).matching { include("package/schema.graphql") }.singleFile
-        schema.copyTo(out.get().asFile, overwrite = true)
-    }
-}
-
 apollo {
     service("github") {
         packageName.set("otoscope.github.graphql")
-        srcDir("src/main/graphql/otoscope")
-        schemaFiles.from(downloadGitHubSchema)
         mapScalar("DateTime", "kotlin.String")
         mapScalar("URI", "kotlin.String")
         mapScalar("HTML", "kotlin.String")
         mapScalar("GitObjectID", "kotlin.String")
+        // Refresh GitHub's schema with:
+        //   GITHUB_TOKEN=$(gh auth token) ./gradlew :backend:downloadGithubApolloSchemaFromIntrospection
+        introspection {
+            endpointUrl.set("https://api.github.com/graphql")
+            schemaFile.set(file("src/main/graphql/schema.graphqls"))
+            headers.put("Authorization", "Bearer ${System.getenv("GITHUB_TOKEN").orEmpty()}")
+        }
     }
 }
 
