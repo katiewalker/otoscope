@@ -30,7 +30,9 @@ tasks.compileKotlin { dependsOn(tasks.openApiGenerate) }
 apollo {
     service("github") {
         packageName.set("otoscope.github.graphql")
+        mapScalar("DateTime", "kotlin.String")
         mapScalar("URI", "kotlin.String")
+        mapScalar("GitObjectID", "kotlin.String")
         // Refresh GitHub's schema with:
         //   GITHUB_TOKEN=$(gh auth token) ./gradlew :backend:downloadGithubApolloSchemaFromIntrospection
         introspection {

@@ -1,0 +1,22 @@
+# ListChangeLists: the change lists waiting on the user, for the list screen. Referenced from otoscope.yaml.
+path:
+  get:
+    operationId: ListChangeLists
+    summary: Lists the change lists waiting on the user, for the list screen.
+    responses:
+      '200':
+        description: OK
+        content:
+          application/json:
+            schema: { $ref: '#/schemas/ListChangeListsResponse' }
+      '401': { $ref: 'otoscope.yaml#/components/responses/Unauthorized' }
+
+schemas:
+  ListChangeListsResponse:
+    type: object
+    required: [changeLists]
+    properties:
+      changeLists:
+        type: array
+        description: Most recent activity first
+        items: { $ref: 'otoscope.yaml#/components/schemas/ChangeListSummary' }

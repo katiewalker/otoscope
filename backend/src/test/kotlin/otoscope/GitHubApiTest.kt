@@ -3,18 +3,25 @@ package otoscope
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
+import otoscope.api.model.Activity
+import otoscope.api.model.ActivityKind
+import otoscope.api.model.ChangeListRef
+import otoscope.api.model.ChangeListSummary
 import otoscope.api.model.Person
+import otoscope.api.model.Reason
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class GitHubApiTest {
     @Test fun `Send the user's token to GitHub, and return who GitHub says they are`() = runBlocking<Unit> {
-        answer = """{"data":{"viewer":{"databaseId":42,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"https://avatars.example/rin.png"}}}"""
+        answers += """{"data":{"viewer":{"databaseId":42,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"https://avatars.example/rin.png"}}}"""
 
         val viewer = github.viewer(accessToken = "ghu_rin")
 
@@ -24,7 +31,7 @@ class GitHubApiTest {
 
     @Test fun `Throw NotSignedIn when GitHub rejects the token`() {
         status = HttpStatusCode.Unauthorized
-        answer = """{"message":"Bad credentials"}"""
+        answers += """{"message":"Bad credentials"}"""
 
         val error = runCatching { runBlocking { github.viewer("ghu_revoked") } }.exceptionOrNull()
 
@@ -32,7 +39,7 @@ class GitHubApiTest {
     }
 
     @Test fun `Fail the call when GitHub answers with GraphQL errors`() {
-        answer = """{"data":null,"errors":[{"message":"Something went wrong"}]}"""
+        answers += """{"data":null,"errors":[{"message":"Something went wrong"}]}"""
 
         val e = runCatching { runBlocking { github.viewer("ghu_rin") } }.exceptionOrNull()
 
@@ -40,14 +47,63 @@ class GitHubApiTest {
         assertEquals("GitHub GraphQL errors: Something went wrong", e.message)
     }
 
-    // A fake GitHub GraphQL endpoint: tests set its answer.
+    @Test fun `Read every page of search results, and keep only the CLs waiting on the user`() = runBlocking<Unit> {
+        val rin = UserTokens(userId = 42, login = "rin-reviewer", accessToken = "ghu_rin", accessExpiresAt = 0, refreshToken = "ghr_rin", refreshExpiresAt = 0)
+        val sam = Person(username = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png")
+        val samsCl = pullRequest(number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z", additions = 10, deletions = 2, changedFiles = 3)
+        val rinsOwnCl = pullRequest(number = 8, title = "Fix a cog", author = sam.copy(username = "rin-reviewer"), openedAt = "2026-12-02T00:00:00Z")
+        answers += searchPage(hasNextPage = true, endCursor = "page2", samsCl)
+        answers += searchPage(hasNextPage = false, endCursor = null, rinsOwnCl)
+
+        val list = github.listChangeLists(rin)
+
+        val samsSummary = ChangeListSummary(
+            changeList = ChangeListRef("acme", "widgets", 7),
+            title = "Add a gear",
+            author = sam,
+            reason = Reason.NOT_REVIEWED_YET,
+            lastActivity = Activity(ActivityKind.OPENED, "2026-12-01T00:00:00Z"),
+            additions = 10, deletions = 2, changedFiles = 3,
+        )
+        assertEquals(listOf(samsSummary), list)
+        assertEquals(2, requests.size)
+        assertTrue("\"after\":\"page2\"" in requests[1], requests[1])
+    }
+
+    // A fake GitHub GraphQL endpoint: tests queue its answers, one per request.
 
     private var status = HttpStatusCode.OK
-    private var answer = ""
+    private val answers = ArrayDeque<String>()
     private var authorization: String? = null
+    private val requests = mutableListOf<String>()
 
     private val github = GitHubApi(HttpClient(MockEngine { req ->
         authorization = req.headers[HttpHeaders.Authorization]
-        respond(answer, status, headersOf(HttpHeaders.ContentType, "application/json"))
+        requests += req.body.toByteArray().decodeToString()
+        respond(answers.removeFirst(), status, headersOf(HttpHeaders.ContentType, "application/json"))
     }))
+
+    private fun searchPage(hasNextPage: Boolean, endCursor: String?, vararg nodes: String) =
+        """{"data":{"search":{"pageInfo":{"hasNextPage":$hasNextPage,"endCursor":${endCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}}}"""
+
+    /** A pull request in acme/widgets with one commit from before it was opened, and no reviews, requests or threads. */
+    private fun pullRequest(
+        number: Int,
+        title: String,
+        author: Person,
+        openedAt: String,
+        additions: Int = 1,
+        deletions: Int = 1,
+        changedFiles: Int = 1,
+    ) = """
+        {"__typename":"PullRequest","number":$number,"title":"$title","createdAt":"$openedAt",
+         "additions":$additions,"deletions":$deletions,"changedFiles":$changedFiles,
+         "repository":{"name":"widgets","owner":{"__typename":"Organization","login":"acme"}},
+         "author":{"__typename":"User","login":"${author.username}","avatarUrl":"${author.avatarUrl}","name":"${author.name}"},
+         "myReviews":{"nodes":[]},
+         "commits":{"nodes":[{"commit":{"oid":"first-commit","committedDate":"2026-11-30T00:00:00Z"}}]},
+         "reviewRequests":{"nodes":[]},
+         "requestEvents":{"nodes":[]},
+         "reviewThreads":{"nodes":[]}}
+    """
 }

@@ -1,0 +1,35 @@
+# The fields otoscope needs from a pull request to build a ChangeListSummary.
+fragment ChangeListFields on PullRequest {
+  number
+  title
+  createdAt
+  additions
+  deletions
+  changedFiles
+  repository { name owner { login } }
+  author { login avatarUrl ... on User { name } }
+  myReviews: reviews(last: 1, author: $login, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
+    nodes { submittedAt commit { oid } }
+  }
+  commits(last: 1) { nodes { commit { oid committedDate } } }
+  reviewRequests(first: 50) {
+    nodes { requestedReviewer { __typename ... on User { login } } }
+  }
+  requestEvents: timelineItems(last: 20, itemTypes: [REVIEW_REQUESTED_EVENT]) {
+    nodes { ... on ReviewRequestedEvent { createdAt requestedReviewer { __typename ... on User { login } } } }
+  }
+  reviewThreads(last: 50) {
+    nodes {
+      first: comments(first: 1) { nodes { author { login } } }
+      latest: comments(last: 20) { nodes { author { login } createdAt } }
+    }
+  }
+}
+
+# ListChangeLists: every open CL the user is asked to review or has reviewed.
+query SearchChangeLists($query: String!, $login: String!, $after: String) {
+  search(query: $query, type: ISSUE_ADVANCED, first: 25, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes { ... on PullRequest { ...ChangeListFields } }
+  }
+}

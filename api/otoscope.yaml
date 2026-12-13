@@ -13,6 +13,7 @@ servers:
   - url: /api
 paths:
   /GetViewer: { $ref: 'GetViewer.yaml#/path' }
+  /ListChangeLists: { $ref: 'ListChangeLists.yaml#/path' }
 components:
   responses:
     Unauthorized:
@@ -35,3 +36,45 @@ components:
         username: { type: string }
         name: { type: string, nullable: true, description: 'Display name, if set' }
         avatarUrl: { type: string }
+
+    ChangeListRef:
+      description: One CL, as in github.com/<owner>/<repo>/pull/<changeListNumber>
+      type: object
+      required: [owner, repo, changeListNumber]
+      properties:
+        owner: { type: string, description: 'Who owns the repo, e.g. "katiewalker" (not the CL''s author)' }
+        repo: { type: string, description: 'e.g. "otoscope"' }
+        changeListNumber: { type: integer, format: int32, description: "The CL's number in that repo" }
+    ChangeListSummary:
+      type: object
+      required: [changeList, title, author, reason, lastActivity, additions, deletions, changedFiles]
+      properties:
+        changeList: { $ref: '#/components/schemas/ChangeListRef' }
+        title: { type: string }
+        author: { $ref: '#/components/schemas/Person' }
+        reason: { $ref: '#/components/schemas/Reason' }
+        lastActivity: { $ref: '#/components/schemas/Activity' }
+        additions: { type: integer, format: int32, description: Lines added across the whole CL }
+        deletions: { type: integer, format: int32, description: Lines removed across the whole CL }
+        changedFiles: { type: integer, format: int32 }
+    Reason:
+      type: string
+      description: |
+        Which group of the list the CL is in.
+        NOT_REVIEWED_YET: the user hasn't submitted a review on it.
+        BACK_FOR_ANOTHER_ROUND: reviewed, and the author has since pushed, replied or asked again.
+      enum: [NOT_REVIEWED_YET, BACK_FOR_ANOTHER_ROUND]
+    Activity:
+      type: object
+      required: [kind, at]
+      properties:
+        kind: { $ref: '#/components/schemas/ActivityKind' }
+        at: { type: string, format: date-time }
+    ActivityKind:
+      type: string
+      description: |
+        The latest thing the author did that puts the CL on the user's list.
+        OPENED: the author opened the CL. PUSHED: the author pushed new commits.
+        REPLIED: the author replied on one of the user's threads.
+        REVIEW_REQUESTED: the author asked the user to review again, with no new commits.
+      enum: [OPENED, PUSHED, REPLIED, REVIEW_REQUESTED]

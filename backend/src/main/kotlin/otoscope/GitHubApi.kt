@@ -1,11 +1,14 @@
 package otoscope
 
 import com.apollographql.apollo.ApolloClient
+import com.apollographql.apollo.api.Optional
 import com.apollographql.apollo.api.Query
 import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
+import otoscope.api.model.ChangeListSummary
 import otoscope.api.model.Person
+import otoscope.github.graphql.SearchChangeListsQuery
 import otoscope.github.graphql.ViewerQuery
 
 /**
@@ -16,6 +19,7 @@ import otoscope.github.graphql.ViewerQuery
  * ```
  * val github = GitHubApi(http)
  * val me: Person = github.viewer(accessToken).person
+ * val waiting: List<ChangeListSummary> = github.listChangeLists(user)
  * ```
  */
 class GitHubApi(http: HttpClient) {
@@ -33,6 +37,19 @@ class GitHubApi(http: HttpClient) {
         return Viewer(id, Person(username = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl))
     }
 
+    /** ListChangeLists: one search for CLs the user is asked to review or has reviewed. */
+    suspend fun listChangeLists(user: UserTokens): List<ChangeListSummary> {
+        val facts = mutableListOf<ChangeListFacts>()
+        var after: String? = null
+        repeat(MAX_PAGES) {
+            val search = query(user.accessToken, SearchChangeListsQuery(SEARCH, user.login, Optional.presentIfNotNull(after))).search
+            search.nodes.orEmpty().mapNotNullTo(facts) { it?.onPullRequest?.changeListFields?.toFacts(user.login) }
+            if (!search.pageInfo.hasNextPage) return waitingOnUser(facts, user.login)
+            after = search.pageInfo.endCursor
+        }
+        return waitingOnUser(facts, user.login)
+    }
+
     private suspend fun <D : Query.Data> query(accessToken: String, query: Query<D>): D {
         val response = apollo.query(query).addHttpHeader("Authorization", "Bearer $accessToken").execute()
         response.exception?.let { e ->
@@ -41,5 +58,12 @@ class GitHubApi(http: HttpClient) {
         }
         if (!response.errors.isNullOrEmpty()) error("GitHub GraphQL errors: ${response.errors!!.joinToString { it.message }}")
         return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
+    }
+
+    private companion object {
+        // ISSUE_ADVANCED is needed: the older ISSUE type returns nothing for this query (found in M0).
+        const val SEARCH = "is:open is:pr (review-requested:@me OR reviewed-by:@me)"
+        // 25 per page; a reviewer with more than 200 open CLs sees the 200 most recently matched.
+        const val MAX_PAGES = 8
     }
 }
