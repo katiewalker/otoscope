@@ -24,98 +24,88 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class GitHubAuthTest {
-    @Test fun `signing in saves the tokens with their expiry times`() = runBlocking<Unit> {
+    @Test fun `Save the tokens from sign-in, with when each one expires`() = runBlocking<Unit> {
         val signIn = auth.completeSignIn("code")
-        assertEquals(42, signIn.userId)
-        val saved = assertNotNull(store.user(42))
-        assertEquals("ghu_first", saved.accessToken)
-        assertEquals(START + 28800, saved.accessExpiresAt)
-        assertEquals(START + 15724800, saved.refreshExpiresAt)
+        assertEquals(RIN_ID, signIn.userId)
+        val saved = assertNotNull(store.user(RIN_ID))
+        assertEquals(ACCESS_TOKEN_FROM_SIGN_IN, saved.accessToken)
+        assertEquals(START + ACCESS_LIFETIME, saved.accessExpiresAt)
+        assertEquals(START + REFRESH_LIFETIME, saved.refreshExpiresAt)
     }
 
-    @Test fun `signing in on a second browser keeps the first one signed in`() = runBlocking<Unit> {
+    @Test fun `Keep the first browser signed in when the user signs in on a second one`() = runBlocking<Unit> {
         val first = auth.completeSignIn("code")
         val second = auth.completeSignIn("code")
         assertEquals(first, second)
         assertEquals("rin-reviewer", auth.asUser(first) { it.login })
     }
 
-    @Test fun `uses the saved token while it has more than 5 minutes left`() = runBlocking<Unit> {
+    @Test fun `Use the saved access token while it has more than 5 minutes left`() = runBlocking<Unit> {
         val signIn = auth.completeSignIn("code")
-        clock += 28800 - 301
-        assertEquals("ghu_first", auth.asUser(signIn) { it.accessToken })
+        clock += ACCESS_LIFETIME - 301
+        assertEquals(ACCESS_TOKEN_FROM_SIGN_IN, auth.asUser(signIn) { it.accessToken })
         assertEquals(0, refreshes)
     }
 
-    @Test fun `refreshes the token when it has 5 minutes or less left`() = runBlocking<Unit> {
+    @Test fun `Refresh the access token when it has 5 minutes or less left`() = runBlocking<Unit> {
         val signIn = auth.completeSignIn("code")
-        clock += 28800 - 300
-        assertEquals("ghu_refreshed", auth.asUser(signIn) { it.accessToken })
-        assertEquals("ghu_refreshed", store.user(42)?.accessToken)
+        clock += ACCESS_LIFETIME - 300
+        assertEquals(ACCESS_TOKEN_FROM_REFRESH, auth.asUser(signIn) { it.accessToken })
+        assertEquals(ACCESS_TOKEN_FROM_REFRESH, store.user(RIN_ID)?.accessToken)
         assertEquals(1, refreshes)
     }
 
-    @Test fun `parallel calls refresh only once, since each refresh token works once`() = runBlocking<Unit> {
+    @Test fun `Refresh only once for parallel calls, because GitHub accepts each refresh token once`() = runBlocking<Unit> {
         val signIn = auth.completeSignIn("code")
-        clock += 28800
+        clock += ACCESS_LIFETIME
         val tokens = List(5) { async { auth.asUser(signIn) { it.accessToken } } }.awaitAll()
-        assertEquals(List(5) { "ghu_refreshed" }, tokens)
+        assertEquals(List(5) { ACCESS_TOKEN_FROM_REFRESH }, tokens)
         assertEquals(1, refreshes)
     }
 
-    @Test fun `a refresh token GitHub rejects signs the user out`() = runBlocking<Unit> {
+    @Test fun `Sign the user out when GitHub rejects the refresh token`() = runBlocking<Unit> {
         val signIn = auth.completeSignIn("code")
-        clock += 28800
+        clock += ACCESS_LIFETIME
         refreshAnswer = """{"error":"bad_refresh_token"}"""
         assertFailsWith<NotSignedIn> { auth.asUser(signIn) { it.accessToken } }
-        assertNull(store.user(42))
+        assertNull(store.user(RIN_ID))
     }
 
-    @Test fun `an expired refresh token signs the user out without asking GitHub`() = runBlocking<Unit> {
+    @Test fun `Sign the user out when the refresh token has expired, without asking GitHub`() = runBlocking<Unit> {
         val signIn = auth.completeSignIn("code")
-        clock += 15724800
+        clock += REFRESH_LIFETIME
         assertFailsWith<NotSignedIn> { auth.asUser(signIn) { it.accessToken } }
-        assertNull(store.user(42))
+        assertNull(store.user(RIN_ID))
         assertEquals(0, refreshes)
     }
 
-    @Test fun `GitHub rejecting the token signs the user out`() = runBlocking<Unit> {
+    @Test fun `Sign the user out when GitHub rejects the access token`() = runBlocking<Unit> {
         val signIn = auth.completeSignIn("code")
+        // GitHubApi throws NotSignedIn when GitHub answers 401.
         assertFailsWith<NotSignedIn> { auth.asUser(signIn) { throw NotSignedIn("GitHub rejected the token") } }
-        assertNull(store.user(42))
+        assertNull(store.user(RIN_ID))
     }
 
-    @Test fun `a cookie with an old sign-in ID isn't signed in, and doesn't sign anyone out`() = runBlocking<Unit> {
+    @Test fun `Reject a cookie from an earlier sign-in, and don't let it sign the user out`() = runBlocking<Unit> {
         val signIn = auth.completeSignIn("code")
-        val old = signIn.copy(signInId = "from-before-signing-out")
-        assertFailsWith<NotSignedIn> { auth.asUser(old) { it.accessToken } }
-        auth.signOut(old)
-        assertNotNull(store.user(42))
-        assertEquals(emptyList(), revoked)
+        val earlier = signIn.copy(signInId = "from-before-the-user-last-signed-out")
+        assertFailsWith<NotSignedIn> { auth.asUser(earlier) { it.accessToken } }
+        auth.signOut(earlier)
+        assertNotNull(store.user(RIN_ID))
     }
 
-    @Test fun `signing out revokes the token on GitHub and deletes it here`() = runBlocking<Unit> {
+    @Test fun `Delete the user's tokens when they sign out`() = runBlocking<Unit> {
         val signIn = auth.completeSignIn("code")
         auth.signOut(signIn)
-        assertEquals(listOf("""{"access_token":"ghu_first"}"""), revoked)
-        assertNull(store.user(42))
+        assertNull(store.user(RIN_ID))
         assertFailsWith<NotSignedIn> { auth.asUser(signIn) { it.accessToken } }
     }
 
-    @Test fun `signing out still deletes the tokens if GitHub can't be reached`() = runBlocking<Unit> {
-        val signIn = auth.completeSignIn("code")
-        revokeFails = true
-        auth.signOut(signIn)
-        assertNull(store.user(42))
-    }
-
-    // A fake GitHub with a clock the tests move forward.
+    // A fake GitHub where Rin Reviewer signs in, with a clock the tests move forward.
 
     private var clock = START
     private var refreshes = 0
-    private var refreshAnswer = """{"access_token":"ghu_refreshed","expires_in":28800,"refresh_token":"ghr_refreshed","refresh_token_expires_in":15724800}"""
-    private var revokeFails = false
-    private val revoked = mutableListOf<String>()
+    private var refreshAnswer = tokenAnswer(ACCESS_TOKEN_FROM_REFRESH, "ghr_from_refresh")
 
     private val http = HttpClient(MockEngine { req -> fakeGitHub(req) }) {
         install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
@@ -123,31 +113,24 @@ class GitHubAuthTest {
     private val store = TokenStore(Files.createTempDirectory("tokens").resolve("tokens.enc"), ByteArray(32) { 2 })
     private val auth = GitHubAuth(config(), store, http, GitHubApi(http), now = { clock })
 
-    private suspend fun MockRequestHandleScope.fakeGitHub(req: HttpRequestData) =
-        when (req.url.encodedPath) {
-            "/login/oauth/access_token" -> {
-                val form = req.body.toByteArray().decodeToString()
-                if ("grant_type=refresh_token" in form) {
-                    refreshes++
-                    delay(50) // Long enough for parallel callers to pile up behind the refresh.
-                    respond(refreshAnswer, headers = JSON)
-                } else {
-                    respond("""{"access_token":"ghu_first","expires_in":28800,"refresh_token":"ghr_first","refresh_token_expires_in":15724800}""", headers = JSON)
-                }
+    private suspend fun MockRequestHandleScope.fakeGitHub(req: HttpRequestData) = when (req.url.encodedPath) {
+        "/login/oauth/access_token" ->
+            if ("grant_type=refresh_token" in req.body.toByteArray().decodeToString()) {
+                refreshes++
+                delay(50) // Long enough for parallel callers to pile up behind the refresh.
+                respond(refreshAnswer, headers = JSON)
+            } else {
+                respond(tokenAnswer(ACCESS_TOKEN_FROM_SIGN_IN, "ghr_from_sign_in"), headers = JSON)
             }
-            "/graphql" -> respond(
-                """{"data":{"viewer":{"databaseId":42,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"https://avatars.example/rin.png"}}}""",
-                headers = JSON,
-            )
-            "/applications/Iv23test/token" ->
-                if (revokeFails) {
-                    error("GitHub can't be reached")
-                } else {
-                    revoked += req.body.toByteArray().decodeToString()
-                    respond("", HttpStatusCode.NoContent)
-                }
-            else -> respond("", HttpStatusCode.NotFound)
-        }
+        "/graphql" -> respond(
+            """{"data":{"viewer":{"databaseId":$RIN_ID,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"https://avatars.example/rin.png"}}}""",
+            headers = JSON,
+        )
+        else -> respond("", HttpStatusCode.NotFound)
+    }
+
+    private fun tokenAnswer(accessToken: String, refreshToken: String) =
+        """{"access_token":"$accessToken","expires_in":$ACCESS_LIFETIME,"refresh_token":"$refreshToken","refresh_token_expires_in":$REFRESH_LIFETIME}"""
 
     private fun config() = Config(
         publicUrl = "http://localhost",
@@ -162,6 +145,12 @@ class GitHubAuthTest {
     )
 
     private companion object {
+        const val RIN_ID = 42L
+        const val ACCESS_TOKEN_FROM_SIGN_IN = "ghu_from_sign_in"
+        const val ACCESS_TOKEN_FROM_REFRESH = "ghu_from_refresh"
+        // The lifetimes GitHub gives user tokens: 8 hours, and about 6 months.
+        const val ACCESS_LIFETIME = 28800L
+        const val REFRESH_LIFETIME = 15724800L
         const val START = 1_000_000L
         val JSON = headersOf(HttpHeaders.ContentType, "application/json")
     }

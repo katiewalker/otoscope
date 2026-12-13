@@ -2,14 +2,9 @@ package otoscope
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.request.basicAuth
-import io.ktor.client.request.delete
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.header
-import io.ktor.client.request.setBody
-import io.ktor.http.ContentType
 import io.ktor.http.URLBuilder
-import io.ktor.http.contentType
 import io.ktor.http.parameters
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -77,18 +72,10 @@ class GitHubAuth(
         }
     }
 
-    /** Signs the user out everywhere: revokes the token on GitHub and deletes it here. */
+    /** Signs the user out on every browser by deleting their tokens. */
     suspend fun signOut(signIn: SignIn?) {
         val tokens = signIn?.let { store.user(it.userId) }?.takeIf { it.signInId == signIn.signInId } ?: return
         store.deleteUser(tokens.userId)
-        runCatching {
-            http.delete("https://api.github.com/applications/${config.githubClientId}/token") {
-                basicAuth(config.githubClientId, config.githubClientSecret)
-                header("Accept", "application/vnd.github+json")
-                contentType(ContentType.Application.Json)
-                setBody(mapOf("access_token" to tokens.accessToken))
-            }
-        }.onFailure { log.warn("Couldn't revoke token on GitHub: {}", it.message) }
         log.info("Signed out {}", tokens.login)
     }
 

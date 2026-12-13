@@ -28,71 +28,69 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppTest {
-    @Test fun `sign in, survive restart, sign out deletes tokens`() {
+    @Test fun `Keep the user signed in across a restart, and delete their tokens when they sign out`() {
         val dir = Files.createTempDirectory("otoscope")
         var cookie = ""
         testApplication {
             application { otoscope(config(dir), fakeGitHub) }
             cookie = signIn()
             val me = client.get("/api/GetViewer") { header(HttpHeaders.Cookie, cookie) }.bodyAsText()
-            assertEquals("""{"viewer":{"username":"rin-reviewer","avatarUrl":"https://avatars.example/rin.png","name":"Rin Reviewer"}}""", me)
+            assertEquals("""{"viewer":{"username":"rin-reviewer","avatarUrl":"$RIN_AVATAR","name":"Rin Reviewer"}}""", me)
         }
-        val store = TokenStore(dir.resolve("tokens.enc"), ByteArray(32) { 2 })
-        assertEquals("ghu_a", runBlocking { store.user(42) }?.accessToken)
+        assertEquals(ACCESS_TOKEN_FROM_SIGN_IN, tokensOnDisk(dir)?.accessToken)
 
-        // A new app instance (a restart) still knows the session.
+        // A new app instance, as after a restart.
         testApplication {
             application { otoscope(config(dir), fakeGitHub) }
-            val client = noRedirects()
-            val out = client.post("/auth/logout") { header(HttpHeaders.Cookie, cookie) }
+            assertEquals(HttpStatusCode.OK, client.get("/api/GetViewer") { header(HttpHeaders.Cookie, cookie) }.status)
+            val out = noRedirects().post("/auth/logout") { header(HttpHeaders.Cookie, cookie) }
             assertEquals(HttpStatusCode.NoContent, out.status)
-            assertEquals(1, revoked.size)
-            val after = client.get("/api/GetViewer") { header(HttpHeaders.Cookie, cookie) }
-            assertEquals(HttpStatusCode.Unauthorized, after.status)
+            assertEquals(HttpStatusCode.Unauthorized, client.get("/api/GetViewer") { header(HttpHeaders.Cookie, cookie) }.status)
         }
-        val reread = TokenStore(dir.resolve("tokens.enc"), ByteArray(32) { 2 })
-        assertNull(runBlocking { reread.user(42) })
+        assertNull(tokensOnDisk(dir))
     }
 
-    @Test fun `a cookie from before signing out stays signed out after signing in again`() = testApplication {
+    @Test fun `Reject a cookie from before the user signed out, even after they sign in again`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
-        val old = signIn()
-        val second = signIn()
-        assertEquals(HttpStatusCode.OK, client.get("/api/GetViewer") { header(HttpHeaders.Cookie, old) }.status)
-        noRedirects().post("/auth/logout") { header(HttpHeaders.Cookie, second) }
+        val beforeSignOut = signIn()
+        noRedirects().post("/auth/logout") { header(HttpHeaders.Cookie, beforeSignOut) }
         signIn()
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/GetViewer") { header(HttpHeaders.Cookie, old) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/GetViewer") { header(HttpHeaders.Cookie, beforeSignOut) }.status)
     }
 
-    @Test fun `api calls need a session`() = testApplication {
+    @Test fun `Answer 401 to API calls from a browser that isn't signed in`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
         val r = client.get("/api/GetViewer")
         assertEquals(HttpStatusCode.Unauthorized, r.status)
         assertTrue("message" in r.bodyAsText())
     }
 
-    @Test fun `webhook checks signature, ignores replays, handles revoke`() {
+    @Test fun `Refuse a webhook delivery that isn't signed with the webhook secret`() = testApplication {
+        application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
+        val ping = """{"zen":"Keep it logically awesome."}"""
+        assertEquals(HttpStatusCode.Unauthorized, webhook(ping, delivery = "d1", signature = sign(ping, secret = "not-the-webhook-secret")))
+    }
+
+    @Test fun `Accept a webhook delivery signed with the webhook secret, and accept GitHub's redelivery of it`() = testApplication {
+        application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
+        val ping = """{"zen":"Keep it logically awesome."}"""
+        assertEquals(HttpStatusCode.Accepted, webhook(ping, delivery = "d1", signature = sign(ping)))
+        assertEquals(HttpStatusCode.Accepted, webhook(ping, delivery = "d1", signature = sign(ping)))
+    }
+
+    @Test fun `Delete the user's tokens when GitHub reports that they revoked otoscope`() {
         val dir = Files.createTempDirectory("otoscope")
         testApplication {
             application { otoscope(config(dir), fakeGitHub) }
             signIn()
-            suspend fun hook(body: String, id: String, sig: String, event: String = "ping") = client.post("/webhook/github") {
-                header("X-GitHub-Event", event); header("X-GitHub-Delivery", id); header("X-Hub-Signature-256", sig)
-                setBody(body)
-            }.status
-            val ping = """{"zen":"Keep it logically awesome."}"""
-            assertEquals(HttpStatusCode.Unauthorized, hook(ping, "d1", sign(ping, "wrong")))
-            assertEquals(HttpStatusCode.Accepted, hook(ping, "d1", sign(ping)))
-            assertEquals(HttpStatusCode.Accepted, hook(ping, "d1", sign(ping)))
-
-            assertNotNull(TokenStore(dir.resolve("tokens.enc"), ByteArray(32) { 2 }).user(42))
-            val revoke = """{"action":"revoked","sender":{"id":42,"login":"rin-reviewer"}}"""
-            assertEquals(HttpStatusCode.Accepted, hook(revoke, "d2", sign(revoke), "github_app_authorization"))
-            assertNull(TokenStore(dir.resolve("tokens.enc"), ByteArray(32) { 2 }).user(42))
+            assertNotNull(tokensOnDisk(dir))
+            val revoked = """{"action":"revoked","sender":{"id":$RIN_ID,"login":"rin-reviewer"}}"""
+            assertEquals(HttpStatusCode.Accepted, webhook(revoked, delivery = "d2", signature = sign(revoked), event = "github_app_authorization"))
         }
+        assertNull(tokensOnDisk(dir))
     }
 
-    @Test fun `GetChangeList answers 400 for a missing or non-numeric CL number`() = testApplication {
+    @Test fun `Answer 400 to GetChangeList when the CL number is missing or isn't a number`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
         val cookie = signIn()
         for (query in listOf("owner=acme&repo=widgets", "owner=acme&repo=widgets&changeListNumber=one")) {
@@ -101,12 +99,12 @@ class AppTest {
         }
     }
 
-    @Test fun `health check answers`() = testApplication {
+    @Test fun `Answer the health check`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
         assertEquals("ok", client.get("/healthz").bodyAsText())
     }
 
-    @Test fun `serves the web app at any address so browser routing works`() {
+    @Test fun `Serve the web app at any address, so the browser can route it`() {
         val web = Files.createTempDirectory("web")
         Files.writeString(web.resolve("index.html"), "<p>otoscope</p>")
         testApplication {
@@ -119,7 +117,7 @@ class AppTest {
         }
     }
 
-    // A fake GitHub, and the sign-in and webhook signing the tests share.
+    // A fake GitHub where Rin Reviewer signs in, and the sign-in flow and webhook signing the tests share.
 
     private fun config(dir: Path) = Config(
         publicUrl = "http://localhost",
@@ -128,25 +126,24 @@ class AppTest {
         webDir = null,
         githubClientId = "Iv23test",
         githubClientSecret = "client-secret",
-        webhookSecret = "hook-secret",
+        webhookSecret = WEBHOOK_SECRET,
         sessionKey = ByteArray(32) { 1 },
-        tokenKey = ByteArray(32) { 2 },
+        tokenKey = TOKEN_KEY,
     )
 
-    /** Fakes GitHub's token exchange, the GraphQL viewer query and token revocation. */
-    private val revoked = mutableListOf<String>()
+    private fun tokensOnDisk(dir: Path) = runBlocking { TokenStore(dir.resolve("tokens.enc"), TOKEN_KEY).user(RIN_ID) }
+
     private val fakeGitHub = HttpClient(MockEngine { req ->
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         when (req.url.encodedPath) {
             "/login/oauth/access_token" -> respond(
-                """{"access_token":"ghu_a","expires_in":28800,"refresh_token":"ghr_r","refresh_token_expires_in":15724800}""",
+                """{"access_token":"$ACCESS_TOKEN_FROM_SIGN_IN","expires_in":28800,"refresh_token":"ghr_from_sign_in","refresh_token_expires_in":15724800}""",
                 headers = json,
             )
             "/graphql" -> respond(
-                """{"data":{"viewer":{"databaseId":42,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"https://avatars.example/rin.png"}}}""",
+                """{"data":{"viewer":{"databaseId":$RIN_ID,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"$RIN_AVATAR"}}}""",
                 headers = json,
             )
-            "/applications/Iv23test/token" -> { revoked += req.url.toString(); respond("", HttpStatusCode.NoContent) }
             else -> respond("", HttpStatusCode.NotFound)
         }
     }) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
@@ -163,6 +160,7 @@ class AppTest {
         val state = Regex("state=([0-9a-f]+)").find(location)!!.groupValues[1]
         val stateCookie = login.headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("otoscope_signin=") }.substringBefore(";")
 
+        // GitHub always sends back the state otoscope gave it, so any other state is refused.
         val wrong = client.get("/auth/callback?code=c&state=nope") { header(HttpHeaders.Cookie, stateCookie) }
         assertEquals(HttpStatusCode.BadRequest, wrong.status)
 
@@ -174,8 +172,25 @@ class AppTest {
         return session.substringBefore(";")
     }
 
-    private fun sign(body: String, secret: String = "hook-secret"): String {
+    private suspend fun ApplicationTestBuilder.webhook(body: String, delivery: String, signature: String, event: String = "ping") =
+        client.post("/webhook/github") {
+            header("X-GitHub-Event", event)
+            header("X-GitHub-Delivery", delivery)
+            header("X-Hub-Signature-256", signature)
+            setBody(body)
+        }.status
+
+    /** Signs a webhook body the way GitHub does. */
+    private fun sign(body: String, secret: String = WEBHOOK_SECRET): String {
         val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(secret.toByteArray(), "HmacSHA256")) }
         return "sha256=" + mac.doFinal(body.toByteArray()).toHex()
+    }
+
+    private companion object {
+        const val WEBHOOK_SECRET = "webhook-secret"
+        const val RIN_ID = 42L
+        const val RIN_AVATAR = "https://avatars.example/rin.png"
+        const val ACCESS_TOKEN_FROM_SIGN_IN = "ghu_from_sign_in"
+        val TOKEN_KEY = ByteArray(32) { 2 }
     }
 }
