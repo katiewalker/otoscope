@@ -4,7 +4,7 @@ import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Person
-import otoscope.api.model.Reason
+import otoscope.api.model.ReasonForShowing
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,7 +15,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.NOT_REVIEWED_YET, s?.reason)
+        assertEquals(ReasonForShowing.NOT_REVIEWED_YET, s?.reason)
         assertEquals(Activity(ActivityKind.OPENED, hour(1).toString()), s?.lastActivity)
     }
 
@@ -24,7 +24,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.NOT_REVIEWED_YET, s?.reason)
+        assertEquals(ReasonForShowing.NOT_REVIEWED_YET, s?.reason)
         assertEquals(Activity(ActivityKind.PUSHED, hour(5).toString()), s?.lastActivity)
     }
 
@@ -41,7 +41,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s?.reason)
+        assertEquals(ReasonForShowing.BACK_FOR_ANOTHER_ROUND, s?.reason)
         assertEquals(Activity(ActivityKind.PUSHED, hour(3).toString()), s?.lastActivity)
     }
 
@@ -50,7 +50,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s?.reason)
+        assertEquals(ReasonForShowing.BACK_FOR_ANOTHER_ROUND, s?.reason)
         assertEquals(Activity(ActivityKind.REPLIED, hour(4).toString()), s?.lastActivity)
     }
 
@@ -67,7 +67,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s?.reason)
+        assertEquals(ReasonForShowing.BACK_FOR_ANOTHER_ROUND, s?.reason)
         assertEquals(Activity(ActivityKind.REVIEW_REQUESTED, hour(6).toString()), s?.lastActivity)
     }
 

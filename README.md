@@ -22,5 +22,3 @@ Code review for GitHub pull requests.
 ./gradlew :backend:run           # backend on :8080 (configuration is read from the environment; see Config.kt)
 cd web && npm ci && npm run dev  # web app on :5173, forwarding /api and /auth to :8080
 ```
-
-GitHub's GraphQL API isn't reachable from Claude Code cloud sessions, so calls that use it only work locally or on Fly.
