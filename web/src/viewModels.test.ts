@@ -3,8 +3,11 @@ import type { ChangeListSummary } from './api/client'
 import { activityText, groupChangeLists, matchesSearch } from './viewModels'
 
 describe('matchesSearch', () => {
-  // A CL titled "Retry failed uploads" in acme/widgets, by sam-author (Sam Ortega).
-  const retryCl = cl(1, { title: 'Retry failed uploads' })
+  const retryCl = cl(1, {
+    changeList: { owner: 'acme', repo: 'widgets', changeListNumber: 1 },
+    title: 'Retry failed uploads',
+    author: { username: 'sam-author', name: 'Sam Ortega', avatarUrl: '' },
+  })
 
   it.each([
     ['match every CL when the search is empty', ''],
@@ -25,6 +28,7 @@ describe('groupChangeLists', () => {
 
   it('put "Back for another round" first, and sort each group by latest activity', () => {
     const { groups, empty } = groupChangeLists(all, '')
+
     expect(empty).toBe('none')
     expect(groups.map((g) => [g.title, g.changeLists])).toEqual([
       ['Back for another round', [backDec2]],
@@ -34,6 +38,7 @@ describe('groupChangeLists', () => {
 
   it('hide the groups a search leaves empty, so their counts disappear too', () => {
     const { groups } = groupChangeLists(all, 'safari')
+
     expect(groups.map((g) => [g.title, g.changeLists])).toEqual([['Not reviewed yet', [openedDec3]]])
   })
 
@@ -54,7 +59,7 @@ describe('activityText', () => {
   ] as const)('%s', (_, activity, text) => expect(activityText(activity, now)).toBe(text))
 })
 
-/** CL number [n] in acme/widgets by sam-author, not reviewed yet, opened on Dec 1; [over] changes any field. */
+/** CL number [n], not reviewed yet; [over] sets the fields a test is about. */
 function cl(n: number, over: Partial<ChangeListSummary> = {}): ChangeListSummary {
   return {
     changeList: { owner: 'acme', repo: 'widgets', changeListNumber: n },

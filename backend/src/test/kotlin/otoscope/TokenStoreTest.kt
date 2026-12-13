@@ -10,35 +10,41 @@ import kotlin.test.assertNull
 
 class TokenStoreTest {
     @Test fun `Encrypt the tokens on disk, and read them back after a restart`() = runBlocking<Unit> {
-        val store = TokenStore(file, key)
-        store.putUser(rin)
+        val rin = tokens(userId = 42, accessToken = "ghu_rin_secret")
+
+        TokenStore(file, key).putUser(rin)
 
         val bytes = Files.readAllBytes(file).decodeToString(throwOnInvalidSequence = false)
-        assertFalse(rin.accessToken in bytes)
-        assertEquals(rin, TokenStore(file, key).user(rin.userId))
+        assertFalse("ghu_rin_secret" in bytes)
+        assertEquals(rin, TokenStore(file, key).user(42))
     }
 
     @Test fun `Save the deletion when a user's tokens are deleted`() = runBlocking<Unit> {
         val store = TokenStore(file, key)
-        store.putUser(rin)
-        store.deleteUser(rin.userId)
-        assertNull(store.user(rin.userId))
-        assertNull(TokenStore(file, key).user(rin.userId))
+        store.putUser(tokens(userId = 42))
+
+        store.deleteUser(42)
+
+        assertNull(store.user(42))
+        assertNull(TokenStore(file, key).user(42))
     }
 
     @Test fun `Refuse to open the file with a different key`() {
-        runBlocking { TokenStore(file, key).putUser(rin) }
-        assertFailsWith<Exception> { TokenStore(file, ByteArray(32) { 9 }) }
+        val differentKey = ByteArray(32) { 9 }
+        runBlocking { TokenStore(file, key).putUser(tokens(userId = 42)) }
+
+        assertFailsWith<Exception> { TokenStore(file, differentKey) }
     }
 
     private val file = Files.createTempDirectory("tokens").resolve("tokens.enc")
     private val key = ByteArray(32) { it.toByte() }
-    private val rin = UserTokens(
-        userId = 42,
+
+    private fun tokens(userId: Long, accessToken: String = "ghu_secret") = UserTokens(
+        userId = userId,
         login = "rin-reviewer",
-        accessToken = "ghu_rin_secret",
+        accessToken = accessToken,
         accessExpiresAt = 1000,
-        refreshToken = "ghr_rin_secret",
+        refreshToken = "ghr_secret",
         refreshExpiresAt = 2000,
     )
 }
