@@ -40,6 +40,5 @@ class TokenStoreTest {
         accessExpiresAt = 1000,
         refreshToken = "ghr_rin_secret",
         refreshExpiresAt = 2000,
-        signInId = "rin-sign-in",
     )
 }

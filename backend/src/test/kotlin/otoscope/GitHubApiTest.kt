@@ -79,7 +79,7 @@ class GitHubApiTest {
     // A fake GitHub GraphQL endpoint that gives the answers each test sets, in order.
 
     private val rinPerson = Person(username = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")
-    private val rin = UserTokens(42, "rin-reviewer", "ghu_rin", 0, "ghr_rin", 0, signInId = "rin-sign-in")
+    private val rin = UserTokens(42, "rin-reviewer", "ghu_rin", 0, "ghr_rin", 0)
     private var status = HttpStatusCode.OK
     private var answer = ""
     private val answers = ArrayDeque<String>()

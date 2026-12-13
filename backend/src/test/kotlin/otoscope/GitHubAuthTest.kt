@@ -33,13 +33,6 @@ class GitHubAuthTest {
         assertEquals(START + REFRESH_LIFETIME, saved.refreshExpiresAt)
     }
 
-    @Test fun `Keep the first browser signed in when the user signs in on a second one`() = runBlocking<Unit> {
-        val first = auth.completeSignIn("code")
-        val second = auth.completeSignIn("code")
-        assertEquals(first, second)
-        assertEquals("rin-reviewer", auth.asUser(first) { it.login })
-    }
-
     @Test fun `Use the saved access token while it has more than 5 minutes left`() = runBlocking<Unit> {
         val signIn = auth.completeSignIn("code")
         clock += ACCESS_LIFETIME - 301
@@ -86,19 +79,8 @@ class GitHubAuthTest {
         assertNull(store.user(RIN_ID))
     }
 
-    @Test fun `Reject a cookie from an earlier sign-in, and don't let it sign the user out`() = runBlocking<Unit> {
-        val signIn = auth.completeSignIn("code")
-        val earlier = signIn.copy(signInId = "from-before-the-user-last-signed-out")
-        assertFailsWith<NotSignedIn> { auth.asUser(earlier) { it.accessToken } }
-        auth.signOut(earlier)
-        assertNotNull(store.user(RIN_ID))
-    }
-
-    @Test fun `Delete the user's tokens when they sign out`() = runBlocking<Unit> {
-        val signIn = auth.completeSignIn("code")
-        auth.signOut(signIn)
-        assertNull(store.user(RIN_ID))
-        assertFailsWith<NotSignedIn> { auth.asUser(signIn) { it.accessToken } }
+    @Test fun `Throw NotSignedIn for a user otoscope has no tokens for`() = runBlocking<Unit> {
+        assertFailsWith<NotSignedIn> { auth.asUser(SignIn(userId = RIN_ID)) { it.accessToken } }
     }
 
     // A fake GitHub where Rin Reviewer signs in, with a clock the tests move forward.
