@@ -5,11 +5,10 @@ import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.ChangeListSummary
 import otoscope.api.model.Person
-import otoscope.api.model.Reason
+import otoscope.api.model.ReasonForShowing
 import otoscope.github.graphql.fragment.ChangeListFields
 import java.time.Instant
 
-/** What otoscope needs to know about one CL to place it on the user's list. */
 data class ChangeListFacts(
     val ref: ChangeListRef,
     val title: String,
@@ -33,7 +32,7 @@ data class ChangeListFacts(
 }
 
 /**
- * Works out the CL's Reason and the author's latest activity.
+ * Works out why the CL is on the user's list (its ReasonForShowing) and the author's latest activity.
  *
  * Not reviewed yet: no submitted review from the user.
  * Back for another round: reviewed, and since then the author pushed (the head commit
@@ -51,7 +50,7 @@ fun summarize(f: ChangeListFacts): ChangeListSummary {
 
     val review = f.lastReview
     val (reason, activity) = if (review == null) {
-        Reason.NOT_REVIEWED_YET to latestAuthorAction
+        ReasonForShowing.NOT_REVIEWED_YET to latestAuthorAction
     } else {
         val since = review.submittedAt
         val candidates = buildList {
@@ -64,8 +63,8 @@ fun summarize(f: ChangeListFacts): ChangeListSummary {
                 if (at != null) add(Activity(ActivityKind.REVIEW_REQUESTED, at.toString()))
             }
         }
-        if (candidates.isEmpty()) Reason.WAITING_ON_AUTHOR to latestAuthorAction
-        else Reason.BACK_FOR_ANOTHER_ROUND to candidates.maxBy { Instant.parse(it.at) }
+        if (candidates.isEmpty()) ReasonForShowing.WAITING_ON_AUTHOR to latestAuthorAction
+        else ReasonForShowing.BACK_FOR_ANOTHER_ROUND to candidates.maxBy { Instant.parse(it.at) }
     }
     return ChangeListSummary(
         changeList = f.ref,
@@ -84,7 +83,7 @@ fun waitingOnUser(all: List<ChangeListFacts>, login: String): List<ChangeListSum
     all.asSequence()
         .filter { !it.author.username.equals(login, ignoreCase = true) }
         .map(::summarize)
-        .filter { it.reason != Reason.WAITING_ON_AUTHOR }
+        .filter { it.reason != ReasonForShowing.WAITING_ON_AUTHOR }
         .distinctBy { it.changeList }
         .sortedByDescending { Instant.parse(it.lastActivity.at) }
         .toList()

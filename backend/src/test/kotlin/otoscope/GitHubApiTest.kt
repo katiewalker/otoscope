@@ -13,7 +13,7 @@ import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.ChangeListSummary
 import otoscope.api.model.Person
-import otoscope.api.model.Reason
+import otoscope.api.model.ReasonForShowing
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -61,7 +61,7 @@ class GitHubApiTest {
             changeList = ChangeListRef("acme", "widgets", 7),
             title = "Add a gear",
             author = sam,
-            reason = Reason.NOT_REVIEWED_YET,
+            reason = ReasonForShowing.NOT_REVIEWED_YET,
             lastActivity = Activity(ActivityKind.OPENED, "2026-12-01T00:00:00Z"),
             additions = 10, deletions = 2, changedFiles = 3,
         )

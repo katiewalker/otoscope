@@ -4,7 +4,7 @@ import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Person
-import otoscope.api.model.Reason
+import otoscope.api.model.ReasonForShowing
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,7 +14,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.NOT_REVIEWED_YET, s.reason)
+        assertEquals(ReasonForShowing.NOT_REVIEWED_YET, s.reason)
         assertEquals(Activity(ActivityKind.OPENED, hour(1).toString()), s.lastActivity)
     }
 
@@ -23,7 +23,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.NOT_REVIEWED_YET, s.reason)
+        assertEquals(ReasonForShowing.NOT_REVIEWED_YET, s.reason)
         assertEquals(Activity(ActivityKind.PUSHED, hour(5).toString()), s.lastActivity)
     }
 
@@ -32,7 +32,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.WAITING_ON_AUTHOR, s.reason)
+        assertEquals(ReasonForShowing.WAITING_ON_AUTHOR, s.reason)
     }
 
     @Test fun `Bring a CL back for another round when the author pushes after the review`() {
@@ -40,7 +40,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s.reason)
+        assertEquals(ReasonForShowing.BACK_FOR_ANOTHER_ROUND, s.reason)
         assertEquals(Activity(ActivityKind.PUSHED, hour(3).toString()), s.lastActivity)
     }
 
@@ -49,7 +49,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s.reason)
+        assertEquals(ReasonForShowing.BACK_FOR_ANOTHER_ROUND, s.reason)
         assertEquals(Activity(ActivityKind.REPLIED, hour(4).toString()), s.lastActivity)
     }
 
@@ -58,7 +58,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.WAITING_ON_AUTHOR, s.reason)
+        assertEquals(ReasonForShowing.WAITING_ON_AUTHOR, s.reason)
     }
 
     @Test fun `Bring a CL back for another round when the author asks for another review without pushing`() {
@@ -66,7 +66,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s.reason)
+        assertEquals(ReasonForShowing.BACK_FOR_ANOTHER_ROUND, s.reason)
         assertEquals(Activity(ActivityKind.REVIEW_REQUESTED, hour(6).toString()), s.lastActivity)
     }
 
@@ -75,7 +75,7 @@ class SummarizeTest {
 
         val s = summarize(cl)
 
-        assertEquals(Reason.WAITING_ON_AUTHOR, s.reason)
+        assertEquals(ReasonForShowing.WAITING_ON_AUTHOR, s.reason)
     }
 
     @Test fun `Leave the user's own CLs and CLs waiting on the author off the list, and sort the rest by latest activity`() {
