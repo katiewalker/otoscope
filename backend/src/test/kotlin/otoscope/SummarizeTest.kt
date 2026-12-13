@@ -1,5 +1,6 @@
 package otoscope
 
+import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Person
@@ -11,94 +12,113 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 class SummarizeTest {
     @Test fun `Show "not reviewed yet" and "opened" for a CL the user hasn't reviewed`() {
-        val s = summary(facts(requested = true, requestedAt = listOf(hour(0))))
+        val cl = facts(openedAt = hour(1), latestCommitAt = hour(0))
+
+        val s = summary(cl)
+
         assertEquals(Reason.NOT_REVIEWED_YET, s.reason)
-        assertEquals(ActivityKind.OPENED, s.lastActivity.kind)
-        assertEquals(hour(0).toString(), s.lastActivity.at)
+        assertEquals(Activity(ActivityKind.OPENED, hour(1).toString()), s.lastActivity)
     }
 
     @Test fun `Show "pushed" when the author pushed after opening a CL the user hasn't reviewed`() {
-        val s = summary(facts(latestCommit = pushed(atHour = 5)))
-        assertEquals(ActivityKind.PUSHED, s.lastActivity.kind)
+        val cl = facts(openedAt = hour(0), latestCommitAt = hour(5))
+
+        val s = summary(cl)
+
+        assertEquals(Reason.NOT_REVIEWED_YET, s.reason)
+        assertEquals(Activity(ActivityKind.PUSHED, hour(5).toString()), s.lastActivity)
     }
 
     @Test fun `Leave a CL off the list when nothing happened after the user's review`() {
-        assertNull(summarize(facts(lastReview = reviewed(atHour = 2))))
+        val cl = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2))
+
+        val s = summarize(cl)
+
+        assertNull(s)
     }
 
     @Test fun `Bring a CL back for another round when the author pushes after the review`() {
-        val s = summary(facts(lastReview = reviewed(atHour = 2), latestCommit = pushed(atHour = 3)))
+        val cl = facts(openedAt = hour(0), latestCommitAt = hour(3), reviewedAt = hour(2))
+
+        val s = summary(cl)
+
         assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s.reason)
-        assertEquals(ActivityKind.PUSHED, s.lastActivity.kind)
-        assertEquals(hour(3).toString(), s.lastActivity.at)
+        assertEquals(Activity(ActivityKind.PUSHED, hour(3).toString()), s.lastActivity)
     }
 
     @Test fun `Bring a CL back for another round when the author replies after the review`() {
-        val s = summary(facts(lastReview = reviewed(atHour = 2), replies = listOf(hour(1), hour(4))))
+        val cl = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2), replies = listOf(hour(1), hour(4)))
+
+        val s = summary(cl)
+
         assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s.reason)
-        assertEquals(ActivityKind.REPLIED, s.lastActivity.kind)
-        assertEquals(hour(4).toString(), s.lastActivity.at)
+        assertEquals(Activity(ActivityKind.REPLIED, hour(4).toString()), s.lastActivity)
     }
 
     @Test fun `Ignore author replies from before the review`() {
-        assertNull(summarize(facts(lastReview = reviewed(atHour = 2), replies = listOf(hour(1)))))
+        val cl = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2), replies = listOf(hour(1)))
+
+        val s = summarize(cl)
+
+        assertNull(s)
     }
 
     @Test fun `Bring a CL back for another round when the author asks for another review without pushing`() {
-        val s = summary(facts(lastReview = reviewed(atHour = 2), requested = true, requestedAt = listOf(hour(0), hour(6))))
+        val cl = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2), requestedAt = listOf(hour(0), hour(6)))
+
+        val s = summary(cl)
+
         assertEquals(Reason.BACK_FOR_ANOTHER_ROUND, s.reason)
-        assertEquals(ActivityKind.REVIEW_REQUESTED, s.lastActivity.kind)
-        assertEquals(hour(6).toString(), s.lastActivity.at)
+        assertEquals(Activity(ActivityKind.REVIEW_REQUESTED, hour(6).toString()), s.lastActivity)
     }
 
     @Test fun `Ignore review requests from before the review`() {
-        assertNull(summarize(facts(lastReview = reviewed(atHour = 2), requested = true, requestedAt = listOf(hour(0)))))
+        val cl = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2), requestedAt = listOf(hour(0)))
+
+        val s = summarize(cl)
+
+        assertNull(s)
     }
 
     @Test fun `Leave the user's own CLs and CLs waiting on the author off the list, and sort the rest by latest activity`() {
-        val list = waitingOnUser(listOf(
-            facts(number = 1),                                                        // opened at hour 0
-            facts(number = 2, latestCommit = pushed(atHour = 9)),                     // pushed at hour 9
-            facts(number = 3, lastReview = reviewed(atHour = 2)),                     // waiting on the author
-            facts(number = 4, author = "Rin-Reviewer"),                               // the user's own CL
-            facts(number = 5, lastReview = reviewed(atHour = 2), replies = listOf(hour(5))), // replied at hour 5
-        ), login = "rin-reviewer")
+        val openedAt1 = facts(number = 1, openedAt = hour(1), latestCommitAt = hour(0))
+        val pushedAt9 = facts(number = 2, openedAt = hour(0), latestCommitAt = hour(9))
+        val waitingOnAuthor = facts(number = 3, openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2))
+        val rinsOwn = facts(number = 4, author = "Rin-Reviewer", openedAt = hour(0), latestCommitAt = hour(0))
+        val repliedAt5 = facts(number = 5, openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2), replies = listOf(hour(5)))
+
+        val list = waitingOnUser(listOf(openedAt1, pushedAt9, waitingOnAuthor, rinsOwn, repliedAt5), login = "rin-reviewer")
+
         assertEquals(listOf(2, 5, 1), list.map { it.changeList.changeListNumber })
     }
 
-    // Each CL is opened at hour 0, with one commit pushed just before.
-
     private fun hour(n: Int) = Instant.parse("2026-12-01T00:00:00Z").plusSeconds(n * 3600L)
 
-    private fun reviewed(atHour: Int) = ChangeListFacts.Review(hour(atHour), FIRST_COMMIT)
-
-    private fun pushed(atHour: Int) = ChangeListFacts.CommitPoint("second-commit", hour(atHour))
-
+    /**
+     * A CL in acme/widgets whose latest commit was pushed at [latestCommitAt]. If [reviewedAt] is set,
+     * the user reviewed the latest commit pushed by then.
+     */
     private fun facts(
         number: Int = 1,
         author: String = "sam-author",
-        lastReview: ChangeListFacts.Review? = null,
-        latestCommit: ChangeListFacts.CommitPoint? = ChangeListFacts.CommitPoint(FIRST_COMMIT, hour(-1)),
-        requested: Boolean = false,
+        openedAt: Instant,
+        latestCommitAt: Instant,
+        reviewedAt: Instant? = null,
         requestedAt: List<Instant> = emptyList(),
         replies: List<Instant> = emptyList(),
     ) = ChangeListFacts(
         ref = ChangeListRef("acme", "widgets", number),
         title = "CL $number",
         author = Person(username = author, avatarUrl = "https://example.com/a.png"),
-        openedAt = hour(0),
+        openedAt = openedAt,
         additions = 10, deletions = 2, changedFiles = 3,
-        lastReview = lastReview,
-        latestCommit = latestCommit,
-        reviewRequested = requested,
+        lastReview = reviewedAt?.let { ChangeListFacts.Review(it, if (latestCommitAt <= it) "latest-commit" else "earlier-commit") },
+        latestCommit = ChangeListFacts.CommitPoint("latest-commit", latestCommitAt),
+        reviewRequested = requestedAt.isNotEmpty(),
         reviewRequestedAt = requestedAt,
         authorRepliesAt = replies,
     )
 
     /** A CL that's on the list (not waiting on the author). */
     private fun summary(f: ChangeListFacts) = assertNotNull(summarize(f))
-
-    private companion object {
-        const val FIRST_COMMIT = "first-commit"
-    }
 }
