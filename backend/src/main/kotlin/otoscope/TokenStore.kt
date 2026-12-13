@@ -23,8 +23,6 @@ data class UserTokens(
     val accessExpiresAt: Long,
     val refreshToken: String,
     val refreshExpiresAt: Long,
-    /** Changes each time the user signs in after signing out, so older session cookies stop working. */
-    val signInId: String,
 )
 
 @Serializable
