@@ -1,4 +1,6 @@
 # The fields otoscope needs from a pull request to build a ChangeListSummary.
+# GitHub needs a limit of 1 to 100 on every list, so lists that otoscope wants whole ask for 100.
+# https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#node-limit
 fragment ChangeListFields on PullRequest {
   number
   title
@@ -12,16 +14,16 @@ fragment ChangeListFields on PullRequest {
     nodes { submittedAt commit { oid } }
   }
   commits(last: 1) { nodes { commit { oid committedDate } } }
-  reviewRequests(first: 50) {
+  reviewRequests(first: 100) {
     nodes { requestedReviewer { __typename ... on User { login } } }
   }
-  requestEvents: timelineItems(last: 20, itemTypes: [REVIEW_REQUESTED_EVENT]) {
+  requestEvents: timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) {
     nodes { ... on ReviewRequestedEvent { createdAt requestedReviewer { __typename ... on User { login } } } }
   }
-  reviewThreads(last: 50) {
+  reviewThreads(last: 100) {
     nodes {
       first: comments(first: 1) { nodes { author { login } } }
-      latest: comments(last: 20) { nodes { author { login } createdAt } }
+      latest: comments(last: 100) { nodes { author { login } createdAt } }
     }
   }
 }
