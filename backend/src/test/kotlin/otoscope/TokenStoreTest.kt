@@ -9,10 +9,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class TokenStoreTest {
-    private val key = ByteArray(32) { it.toByte() }
-    private val tokens = UserTokens(42, "rin-reviewer", "ghu_secret", 1000, "ghr_secret", 2000, signInId = "s1")
-
-    @Test fun `survives a restart and is encrypted on disk`() = runBlocking {
+    @Test fun `survives a restart and is encrypted on disk`() = runBlocking<Unit> {
         val file = Files.createTempDirectory("tokens").resolve("tokens.enc")
         val store = TokenStore(file, key)
         store.putUser(tokens)
@@ -22,7 +19,7 @@ class TokenStoreTest {
         assertEquals(tokens, TokenStore(file, key).user(42))
     }
 
-    @Test fun `deleting a user is saved`() = runBlocking {
+    @Test fun `deleting a user is saved`() = runBlocking<Unit> {
         val file = Files.createTempDirectory("tokens").resolve("tokens.enc")
         val store = TokenStore(file, key)
         store.putUser(tokens)
@@ -36,4 +33,7 @@ class TokenStoreTest {
         runBlocking { TokenStore(file, key).putUser(tokens) }
         assertFailsWith<Exception> { TokenStore(file, ByteArray(32)) }
     }
+
+    private val key = ByteArray(32) { it.toByte() }
+    private val tokens = UserTokens(42, "rin-reviewer", "ghu_secret", 1000, "ghr_secret", 2000, signInId = "s1")
 }

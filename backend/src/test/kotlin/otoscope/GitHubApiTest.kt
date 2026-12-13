@@ -1,0 +1,45 @@
+package otoscope
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.runBlocking
+import otoscope.api.model.Person
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+class GitHubApiTest {
+    @Test fun `viewer asks GitHub with the user's token and returns who they are`() = runBlocking<Unit> {
+        answer = """{"data":{"viewer":{"databaseId":42,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"https://avatars.example/rin.png"}}}"""
+        val viewer = github.viewer("ghu_rin")
+        assertEquals(GitHubApi.Viewer(42, Person(username = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")), viewer)
+        assertEquals("Bearer ghu_rin", authorization)
+    }
+
+    @Test fun `a token GitHub rejects means the user isn't signed in`() {
+        status = HttpStatusCode.Unauthorized
+        answer = """{"message":"Bad credentials"}"""
+        assertFailsWith<NotSignedIn> { runBlocking { github.viewer("ghu_revoked") } }
+    }
+
+    @Test fun `GraphQL errors fail the call`() {
+        answer = """{"data":null,"errors":[{"message":"Something went wrong"}]}"""
+        val e = assertFailsWith<IllegalStateException> { runBlocking { github.viewer("ghu_rin") } }
+        assertEquals("GitHub GraphQL errors: Something went wrong", e.message)
+    }
+
+    // A fake GitHub GraphQL endpoint that gives the answer each test sets.
+
+    private var status = HttpStatusCode.OK
+    private var answer = ""
+    private var authorization: String? = null
+
+    private val github = GitHubApi(HttpClient(MockEngine { req ->
+        authorization = req.headers[HttpHeaders.Authorization]
+        respond(answer, status, headersOf(HttpHeaders.ContentType, "application/json"))
+    }))
+}
