@@ -7,6 +7,9 @@ import otoscope.api.model.ChangeListSummary
 import otoscope.api.model.Person
 import otoscope.api.model.ReasonForShowing
 import otoscope.github.graphql.fragment.ChangeListFields
+import otoscope.github.graphql.fragment.RequestEventFields
+import otoscope.github.graphql.fragment.ReviewRequestFields
+import otoscope.github.graphql.fragment.ThreadCommentFields
 import java.time.Instant
 
 data class ChangeListFacts(
@@ -22,13 +25,15 @@ data class ChangeListFacts(
     val latestCommit: CommitPoint?,
     /** The user's review is requested right now. */
     val reviewRequested: Boolean,
-    /** When the user's review was requested (latest events only). */
+    /** When the user's review was requested. */
     val reviewRequestedAt: List<Instant>,
     /** Times of the author's comments on threads the user started. */
     val authorRepliesAt: List<Instant>,
 ) {
     data class Review(val submittedAt: Instant, val commit: String?)
     data class CommitPoint(val id: String, val madeAt: Instant)
+    /** A review thread: who started it, and all its comments. */
+    data class Thread(val startedBy: String?, val comments: List<ThreadCommentFields>)
 }
 
 /**
@@ -90,22 +95,29 @@ fun waitingOnUser(all: List<ChangeListFacts>, login: String): List<ChangeListSum
 
 private val ghost = Person(username = "ghost", name = null, avatarUrl = "https://avatars.githubusercontent.com/u/10137?v=4")
 
-fun ChangeListFields.toFacts(login: String): ChangeListFacts {
+/**
+ * The facts about this CL for [login]. The lists are passed in whole, because GitHub sends at most
+ * 100 items of each with the CL; GitHubApi fetches the rest.
+ */
+fun ChangeListFields.toFacts(
+    login: String,
+    reviewRequests: List<ReviewRequestFields>,
+    requestEvents: List<RequestEventFields>,
+    threads: List<ChangeListFacts.Thread>,
+): ChangeListFacts {
     val author = author?.let { Person(username = it.login, name = it.onUser?.name, avatarUrl = it.avatarUrl) } ?: ghost
     val review = myReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { r ->
         r.submittedAt?.let { ChangeListFacts.Review(Instant.parse(it), r.commit?.oid) }
     }
     val commit = commits.nodes?.filterNotNull()?.lastOrNull()?.commit
-    val requested = reviewRequests?.nodes.orEmpty().any {
-        it?.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true)
-    }
-    val requestedAt = requestEvents.nodes.orEmpty().mapNotNull { it?.onReviewRequestedEvent }
+    val requested = reviewRequests.any { it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true) }
+    val requestedAt = requestEvents
         .filter { it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true) }
         .map { Instant.parse(it.createdAt) }
     val authorLogin = author.username
-    val replies = reviewThreads.nodes.orEmpty().filterNotNull()
-        .filter { t -> t.first.nodes?.firstOrNull()?.author?.login.equals(login, ignoreCase = true) }
-        .flatMap { t -> t.latest.nodes.orEmpty().filterNotNull() }
+    val replies = threads
+        .filter { it.startedBy.equals(login, ignoreCase = true) }
+        .flatMap { it.comments }
         .filter { it.author?.login.equals(authorLogin, ignoreCase = true) }
         .map { Instant.parse(it.createdAt) }
     return ChangeListFacts(
