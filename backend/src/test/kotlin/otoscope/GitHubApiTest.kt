@@ -39,32 +39,32 @@ class GitHubApiTest {
         assertEquals("GitHub GraphQL errors: Something went wrong", e.message)
     }
 
-    @Test fun `listChangeLists reads every page and keeps CLs waiting on the user`() = runBlocking<Unit> {
-        answers += searchPage(hasNextPage = true, endCursor = "page2", pullRequest(number = 7, author = "sam-author"))
-        // The user's own CL: not waiting on them, so not on their list.
-        answers += searchPage(hasNextPage = false, endCursor = null, pullRequest(number = 8, author = "rin-reviewer"))
+    @Test fun `Read every page of search results, and keep only the CLs waiting on the user`() = runBlocking<Unit> {
+        val sam = Person(username = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png")
+        val samsCl = pullRequest(number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z")
+        val rinsOwnCl = pullRequest(number = 8, title = "Fix a cog", author = rinPerson, openedAt = "2026-12-02T00:00:00Z")
+        answers += searchPage(hasNextPage = true, endCursor = "page2", samsCl)
+        answers += searchPage(hasNextPage = false, endCursor = null, rinsOwnCl)
 
-        val list = github.listChangeLists(UserTokens(42, "rin-reviewer", "ghu_rin", 0, "ghr_rin", 0, signInId = "s1"))
+        val list = github.listChangeLists(rin)
 
-        assertEquals(
-            listOf(
-                ChangeListSummary(
-                    changeList = ChangeListRef("acme", "widgets", 7),
-                    title = "Add a gear",
-                    author = Person(username = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png"),
-                    reason = Reason.NOT_REVIEWED_YET,
-                    lastActivity = Activity(ActivityKind.OPENED, "2026-12-01T00:00:00Z"),
-                    additions = 10, deletions = 2, changedFiles = 3,
-                ),
-            ),
-            list,
+        val expected = ChangeListSummary(
+            changeList = ChangeListRef("acme", "widgets", 7),
+            title = "Add a gear",
+            author = sam,
+            reason = Reason.NOT_REVIEWED_YET,
+            lastActivity = Activity(ActivityKind.OPENED, "2026-12-01T00:00:00Z"),
+            additions = PR_ADDITIONS, deletions = PR_DELETIONS, changedFiles = PR_CHANGED_FILES,
         )
+        assertEquals(listOf(expected), list)
         assertEquals(2, requests.size)
         assertTrue("\"after\":\"page2\"" in requests[1], requests[1])
     }
 
     // A fake GitHub GraphQL endpoint that gives the answers each test sets, in order.
 
+    private val rinPerson = Person(username = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")
+    private val rin = UserTokens(42, "rin-reviewer", "ghu_rin", 0, "ghr_rin", 0, signInId = "rin-sign-in")
     private var status = HttpStatusCode.OK
     private var answer = ""
     private val answers = ArrayDeque<String>()
@@ -80,16 +80,22 @@ class GitHubApiTest {
     private fun searchPage(hasNextPage: Boolean, endCursor: String?, vararg nodes: String) =
         """{"data":{"search":{"pageInfo":{"hasNextPage":$hasNextPage,"endCursor":${endCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}}}"""
 
-    /** A pull request opened by [author], with one commit and no reviews, requests or threads. */
-    private fun pullRequest(number: Int, author: String) = """
-        {"__typename":"PullRequest","number":$number,"title":"Add a gear","createdAt":"2026-12-01T00:00:00Z",
-         "additions":10,"deletions":2,"changedFiles":3,
+    /** A pull request in acme/widgets with one commit from before it was opened, and no reviews, requests or threads. */
+    private fun pullRequest(number: Int, title: String, author: Person, openedAt: String) = """
+        {"__typename":"PullRequest","number":$number,"title":"$title","createdAt":"$openedAt",
+         "additions":$PR_ADDITIONS,"deletions":$PR_DELETIONS,"changedFiles":$PR_CHANGED_FILES,
          "repository":{"name":"widgets","owner":{"__typename":"Organization","login":"acme"}},
-         "author":{"__typename":"User","login":"$author","avatarUrl":"https://avatars.example/sam.png","name":"Sam Ortega"},
+         "author":{"__typename":"User","login":"${author.username}","avatarUrl":"${author.avatarUrl}","name":"${author.name}"},
          "myReviews":{"nodes":[]},
-         "commits":{"nodes":[{"commit":{"oid":"c1","committedDate":"2026-11-30T23:00:00Z"}}]},
+         "commits":{"nodes":[{"commit":{"oid":"first-commit","committedDate":"2026-11-30T00:00:00Z"}}]},
          "reviewRequests":{"nodes":[]},
          "requestEvents":{"nodes":[]},
          "reviewThreads":{"nodes":[]}}
     """
+
+    private companion object {
+        const val PR_ADDITIONS = 10
+        const val PR_DELETIONS = 2
+        const val PR_CHANGED_FILES = 3
+    }
 }
