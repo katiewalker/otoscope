@@ -11,6 +11,7 @@ import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.http.content.singlePageApplication
 import io.ktor.server.netty.Netty
+import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
@@ -30,9 +31,11 @@ import io.ktor.server.sessions.cookie
 import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
 import io.ktor.server.sessions.set
+import io.ktor.server.util.getOrFail
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
+import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Error
 import otoscope.api.model.GetViewerResponse
 import otoscope.api.model.ListChangeListsResponse
@@ -82,6 +85,11 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             call.sessions.clear<SignIn>()
             call.respond(HttpStatusCode.Unauthorized, Error(e.message ?: "Not signed in"))
         }
+        exception<NotFound> { call, e -> call.respond(HttpStatusCode.NotFound, Error(e.message ?: "Not found")) }
+        // Ktor throws this for a missing or malformed parameter, e.g. from getOrFail.
+        exception<BadRequestException> { call, e ->
+            call.respond(HttpStatusCode.BadRequest, Error(e.message ?: "Bad request"))
+        }
         exception<Throwable> { call, e ->
             log.error("Request failed: ${call.request.path()}", e)
             call.respond(HttpStatusCode.InternalServerError, Error("Something went wrong"))
@@ -120,6 +128,10 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
         route("/api") {
             read("GetViewer", auth) { GetViewerResponse(viewer = github.viewer(it.accessToken).person) }
             read("ListChangeLists", auth) { ListChangeListsResponse(changeLists = github.listChangeLists(it)) }
+            read("GetChangeList", auth) {
+                val query = request.queryParameters
+                github.getChangeList(it, ChangeListRef(query.getOrFail("owner"), query.getOrFail("repo"), query.getOrFail<Int>("changeListNumber")))
+            }
         }
 
         // Any other GET gets the web app, which routes in the browser.

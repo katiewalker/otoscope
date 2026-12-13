@@ -6,20 +6,24 @@ import com.apollographql.apollo.api.Query
 import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
+import otoscope.api.model.ChangeListRef
 import otoscope.api.model.ChangeListSummary
+import otoscope.api.model.GetChangeListResponse
 import otoscope.api.model.Person
+import otoscope.github.graphql.GetChangeListQuery
 import otoscope.github.graphql.SearchChangeListsQuery
 import otoscope.github.graphql.ViewerQuery
 
 /**
  * GitHub's GraphQL API, called with a user's access token. Nothing is cached, so losing
  * access on GitHub takes effect on the next call. Throws [NotSignedIn] if GitHub rejects
- * the token.
+ * the token, and [NotFound] if the user can't see what they asked for.
  *
  * ```
  * val github = GitHubApi(http)
  * val me: Person = github.viewer(accessToken).person
  * val waiting: List<ChangeListSummary> = github.listChangeLists(user)
+ * val cl = github.getChangeList(user, ChangeListRef("acme", "widgets", 1))
  * ```
  */
 class GitHubApi(http: HttpClient) {
@@ -50,13 +54,23 @@ class GitHubApi(http: HttpClient) {
         return waitingOnUser(facts, user.login)
     }
 
+    /** GetChangeList (M1): summary and description only. */
+    suspend fun getChangeList(user: UserTokens, ref: ChangeListRef): GetChangeListResponse {
+        val pr = query(user.accessToken, GetChangeListQuery(ref.owner, ref.repo, ref.changeListNumber, user.login))
+            .repository?.pullRequest ?: throw NotFound("No CL ${ref.owner}/${ref.repo}#${ref.changeListNumber}")
+        return GetChangeListResponse(summary = summarize(pr.changeListFields.toFacts(user.login)), descriptionHtml = pr.bodyHTML)
+    }
+
     private suspend fun <D : Query.Data> query(accessToken: String, query: Query<D>): D {
         val response = apollo.query(query).addHttpHeader("Authorization", "Bearer $accessToken").execute()
         response.exception?.let { e ->
             if (e is ApolloHttpException && e.statusCode == 401) throw NotSignedIn("GitHub rejected the token")
             throw e
         }
-        if (!response.errors.isNullOrEmpty()) error("GitHub GraphQL errors: ${response.errors!!.joinToString { it.message }}")
+        // A repo or CL the user can't see comes back as null data plus a NOT_FOUND error; callers turn the null into NotFound.
+        // GitHub puts "type" at the top level of each error, which Apollo keeps in nonStandardFields.
+        val errors = response.errors.orEmpty().filter { it.nonStandardFields?.get("type") != "NOT_FOUND" }
+        if (errors.isNotEmpty()) error("GitHub GraphQL errors: ${errors.joinToString { it.message }}")
         return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
     }
 
@@ -67,3 +81,6 @@ class GitHubApi(http: HttpClient) {
         const val MAX_PAGES = 8
     }
 }
+
+/** Answered as 404: the CL doesn't exist, or the user can't see it. */
+class NotFound(message: String) : Exception(message)

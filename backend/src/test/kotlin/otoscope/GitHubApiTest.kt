@@ -44,7 +44,7 @@ class GitHubApiTest {
         val e = runCatching { runBlocking { github.viewer("ghu_rin") } }.exceptionOrNull()
 
         assertIs<IllegalStateException>(e)
-        assertEquals("GitHub GraphQL errors: Something went wrong", e.message)
+        assertEquals("GitHub GraphQL errors: Something went wrong", e?.message)
     }
 
     @Test fun `Read every page of search results, and keep only the CLs waiting on the user`() = runBlocking<Unit> {
@@ -68,6 +68,30 @@ class GitHubApiTest {
         assertEquals(listOf(samsSummary), list)
         assertEquals(2, requests.size)
         assertTrue("\"after\":\"page2\"" in requests[1], requests[1])
+    }
+
+    @Test fun `Return the CL's summary and description`() = runBlocking<Unit> {
+        val rin = UserTokens(userId = 42, login = "rin-reviewer", accessToken = "ghu_rin", accessExpiresAt = 0, refreshToken = "ghr_rin", refreshExpiresAt = 0)
+        val sam = Person(username = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png")
+        val pr = pullRequest(number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z")
+        answers += """{"data":{"repository":{"pullRequest":${pr.trimEnd().dropLast(1)},"bodyHTML":"<p>Adds a gear.</p>"}}}}"""
+
+        val cl = github.getChangeList(rin, ChangeListRef("acme", "widgets", 7))
+
+        assertEquals("<p>Adds a gear.</p>", cl.descriptionHtml)
+        assertEquals(ChangeListRef("acme", "widgets", 7), cl.summary.changeList)
+        assertEquals("Add a gear", cl.summary.title)
+        assertEquals(sam, cl.summary.author)
+    }
+
+    @Test fun `Throw NotFound when GitHub can't find the CL or the user can't see it`() {
+        val rin = UserTokens(userId = 42, login = "rin-reviewer", accessToken = "ghu_rin", accessExpiresAt = 0, refreshToken = "ghr_rin", refreshExpiresAt = 0)
+        // GitHub's answer for a repo that doesn't exist or that the user can't see.
+        answers += """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/secret'."}]}"""
+
+        val error = runCatching { runBlocking { github.getChangeList(rin, ChangeListRef("acme", "secret", 7)) } }.exceptionOrNull()
+
+        assertIs<NotFound>(error)
     }
 
     // A fake GitHub GraphQL endpoint: tests queue its answers, one per request.

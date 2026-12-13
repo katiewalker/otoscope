@@ -33,3 +33,13 @@ query SearchChangeLists($query: String!, $login: String!, $after: String) {
     nodes { ... on PullRequest { ...ChangeListFields } }
   }
 }
+
+# GetChangeList (M1 stub): summary and description.
+query GetChangeList($owner: String!, $repo: String!, $number: Int!, $login: String!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      ...ChangeListFields
+      bodyHTML
+    }
+  }
+}
