@@ -52,8 +52,8 @@ class GitHubApiTest {
         val sam = Person(username = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png")
         val samsCl = pullRequest(number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z", additions = 10, deletions = 2, changedFiles = 3)
         val rinsOwnCl = pullRequest(number = 8, title = "Fix a cog", author = sam.copy(username = "rin-reviewer"), openedAt = "2026-12-02T00:00:00Z")
-        answers += searchPage(hasNextPage = true, endCursor = "page2", samsCl)
-        answers += searchPage(hasNextPage = false, endCursor = null, rinsOwnCl)
+        answers += searchPage(found = 2, hasNextPage = true, endCursor = "page2", samsCl)
+        answers += searchPage(found = 2, hasNextPage = false, endCursor = null, rinsOwnCl)
 
         val list = github.listChangeLists(rin)
 
@@ -70,6 +70,17 @@ class GitHubApiTest {
         assertTrue("\"after\":\"page2\"" in requests[1], requests[1])
     }
 
+    @Test fun `Fail rather than show part of the list when GitHub finds more CLs than its search returns`() {
+        val rin = UserTokens(userId = 42, login = "rin-reviewer", accessToken = "ghu_rin", accessExpiresAt = 0, refreshToken = "ghr_rin", refreshExpiresAt = 0)
+        val oneMoreThanSearchReturns = 1001
+        answers += searchPage(found = oneMoreThanSearchReturns, hasNextPage = true, endCursor = "page2")
+
+        val e = runCatching { runBlocking { github.listChangeLists(rin) } }.exceptionOrNull()
+
+        assertIs<IllegalStateException>(e)
+        assertEquals("GitHub found 1001 CLs for rin-reviewer, more than the 1000 its search returns", e.message)
+    }
+
     // A fake GitHub GraphQL endpoint: tests queue its answers, one per request.
 
     private var status = HttpStatusCode.OK
@@ -83,8 +94,8 @@ class GitHubApiTest {
         respond(answers.removeFirst(), status, headersOf(HttpHeaders.ContentType, "application/json"))
     }))
 
-    private fun searchPage(hasNextPage: Boolean, endCursor: String?, vararg nodes: String) =
-        """{"data":{"search":{"pageInfo":{"hasNextPage":$hasNextPage,"endCursor":${endCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}}}"""
+    private fun searchPage(found: Int, hasNextPage: Boolean, endCursor: String?, vararg nodes: String) =
+        """{"data":{"search":{"issueCount":$found,"pageInfo":{"hasNextPage":$hasNextPage,"endCursor":${endCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}}}"""
 
     /** A pull request in acme/widgets with one commit from before it was opened, and no reviews, requests or threads. */
     private fun pullRequest(
