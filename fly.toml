@@ -9,6 +9,10 @@ primary_region = 'sin'
 [build]
   dockerfile = 'Dockerfile'
 
+[env]
+  PUBLIC_URL = 'https://otoscope.fly.dev'
+  DATA_DIR = '/data'
+
 [[mounts]]
   source = 'data'
   destination = '/data'

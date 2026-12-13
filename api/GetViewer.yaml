@@ -1,0 +1,19 @@
+# GetViewer: the signed-in user, for the top bar. Referenced from otoscope.yaml.
+path:
+  get:
+    operationId: GetViewer
+    summary: The signed-in user, for the top bar.
+    responses:
+      '200':
+        description: OK
+        content:
+          application/json:
+            schema: { $ref: '#/schemas/GetViewerResponse' }
+      '401': { $ref: 'otoscope.yaml#/components/responses/Unauthorized' }
+
+schemas:
+  GetViewerResponse:
+    type: object
+    required: [viewer]
+    properties:
+      viewer: { $ref: 'otoscope.yaml#/components/schemas/Person' }

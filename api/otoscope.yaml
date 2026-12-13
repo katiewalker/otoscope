@@ -1,0 +1,37 @@
+openapi: 3.0.3
+info:
+  title: otoscope API
+  version: 0.1.0
+  description: |
+    The API between the otoscope web app and its backend. Each call lives at
+    /api/<CallName>: calls that only read are GETs with their inputs as query
+    parameters, and calls that change something are POSTs with a JSON body.
+    Calls answer 401 when the session cookie is missing or expired.
+    Names and shapes follow the design doc's Shared types and call definitions.
+    Each call, with its Request and Response, lives in its own file next to this one.
+servers:
+  - url: /api
+paths:
+  /GetViewer: { $ref: 'GetViewer.yaml#/path' }
+components:
+  responses:
+    Unauthorized:
+      description: Not signed in, or the session has ended.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+
+    # ---- Shared types ----
+    Person:
+      type: object
+      required: [username, avatarUrl]
+      properties:
+        username: { type: string }
+        name: { type: string, nullable: true, description: 'Display name, if set' }
+        avatarUrl: { type: string }
