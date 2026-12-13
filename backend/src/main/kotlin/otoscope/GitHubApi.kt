@@ -68,7 +68,8 @@ class GitHubApi(http: HttpClient) {
             throw e
         }
         // A repo or CL the user can't see comes back as null data plus a NOT_FOUND error; callers turn the null into NotFound.
-        val errors = response.errors.orEmpty().filter { it.extensions?.get("type") != "NOT_FOUND" }
+        // GitHub puts "type" at the top level of each error, which Apollo keeps in nonStandardFields.
+        val errors = response.errors.orEmpty().filter { it.nonStandardFields?.get("type") != "NOT_FOUND" }
         if (errors.isNotEmpty()) error("GitHub GraphQL errors: ${errors.joinToString { it.message }}")
         return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
     }

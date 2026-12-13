@@ -44,7 +44,7 @@ class GitHubApiTest {
         // The user's own CL: not waiting on them, so not on their list.
         answers += searchPage(hasNextPage = false, endCursor = null, pullRequest(number = 8, author = "rin-reviewer"))
 
-        val list = github.listChangeLists(UserTokens(42, "rin-reviewer", "ghu_rin", 0, "ghr_rin", 0, signInId = "s1"))
+        val list = github.listChangeLists(rin)
 
         assertEquals(
             listOf(
@@ -63,8 +63,23 @@ class GitHubApiTest {
         assertTrue("\"after\":\"page2\"" in requests[1], requests[1])
     }
 
+    @Test fun `getChangeList returns the CL's summary and description`() = runBlocking<Unit> {
+        answer = """{"data":{"repository":{"pullRequest":${pullRequest(number = 7, author = "sam-author").trimEnd().dropLast(1)},"bodyHTML":"<p>Adds a gear.</p>"}}}}"""
+        val cl = github.getChangeList(rin, ChangeListRef("acme", "widgets", 7))
+        assertEquals("<p>Adds a gear.</p>", cl.descriptionHtml)
+        assertEquals("Add a gear", cl.summary.title)
+        assertEquals(Reason.NOT_REVIEWED_YET, cl.summary.reason)
+    }
+
+    @Test fun `getChangeList throws NotFound for a CL the user can't see`() {
+        // GitHub's answer for a repo that doesn't exist or that the user can't see.
+        answer = """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/secret'."}]}"""
+        assertFailsWith<NotFound> { runBlocking { github.getChangeList(rin, ChangeListRef("acme", "secret", 7)) } }
+    }
+
     // A fake GitHub GraphQL endpoint that gives the answers each test sets, in order.
 
+    private val rin = UserTokens(42, "rin-reviewer", "ghu_rin", 0, "ghr_rin", 0, signInId = "s1")
     private var status = HttpStatusCode.OK
     private var answer = ""
     private val answers = ArrayDeque<String>()
