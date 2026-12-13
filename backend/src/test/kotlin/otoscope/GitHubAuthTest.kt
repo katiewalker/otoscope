@@ -6,7 +6,7 @@ import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -68,8 +68,9 @@ class GitHubAuthTest {
         val signIn = auth.completeSignIn("code")
         clock = 3600
 
-        assertFailsWith<NotSignedIn> { auth.asUser(signIn) { it.accessToken } }
+        val error = runCatching { auth.asUser(signIn) { it.accessToken } }.exceptionOrNull()
 
+        assertIs<NotSignedIn>(error)
         assertNull(store.user(signIn.userId))
     }
 
@@ -78,8 +79,9 @@ class GitHubAuthTest {
         val signIn = auth.completeSignIn("code")
         clock = 7200
 
-        assertFailsWith<NotSignedIn> { auth.asUser(signIn) { it.accessToken } }
+        val error = runCatching { auth.asUser(signIn) { it.accessToken } }.exceptionOrNull()
 
+        assertIs<NotSignedIn>(error)
         assertNull(store.user(signIn.userId))
         assertEquals(0, github.refreshes)
     }
@@ -88,15 +90,18 @@ class GitHubAuthTest {
         val signIn = auth.completeSignIn("code")
         val gitHubRejectsTheToken: suspend (UserTokens) -> Unit = { throw NotSignedIn("GitHub rejected the token") } // As GitHubApi does on a 401.
 
-        assertFailsWith<NotSignedIn> { auth.asUser(signIn, gitHubRejectsTheToken) }
+        val error = runCatching { auth.asUser(signIn, gitHubRejectsTheToken) }.exceptionOrNull()
 
+        assertIs<NotSignedIn>(error)
         assertNull(store.user(signIn.userId))
     }
 
     @Test fun `Throw NotSignedIn for a user otoscope has no tokens for`() = runBlocking<Unit> {
         val nobody = SignIn(userId = 42)
 
-        assertFailsWith<NotSignedIn> { auth.asUser(nobody) { it.accessToken } }
+        val error = runCatching { auth.asUser(nobody) { it.accessToken } }.exceptionOrNull()
+
+        assertIs<NotSignedIn>(error)
     }
 
     // Tests set up what this fake GitHub answers, and move the clock, which starts at 0.
