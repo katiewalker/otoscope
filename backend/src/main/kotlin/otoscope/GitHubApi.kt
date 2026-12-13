@@ -37,16 +37,21 @@ class GitHubApi(http: HttpClient) {
         return Viewer(id, Person(username = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl))
     }
 
-    /** ListChangeLists: one search for CLs the user is asked to review or has reviewed. */
+    /**
+     * ListChangeLists: one search for CLs the user is asked to review or has reviewed, read to the
+     * last page. Fails rather than show part of the list if GitHub finds more than its search returns.
+     */
     suspend fun listChangeLists(user: UserTokens): List<ChangeListSummary> {
         val facts = mutableListOf<ChangeListFacts>()
         var after: String? = null
-        repeat(MAX_PAGES) {
+        do {
             val search = query(user.accessToken, SearchChangeListsQuery(SEARCH, user.login, Optional.presentIfNotNull(after))).search
+            check(search.issueCount <= SEARCH_LIMIT) {
+                "GitHub found ${search.issueCount} CLs for ${user.login}, more than the $SEARCH_LIMIT its search returns"
+            }
             search.nodes.orEmpty().mapNotNullTo(facts) { it?.onPullRequest?.changeListFields?.toFacts(user.login) }
-            if (!search.pageInfo.hasNextPage) return waitingOnUser(facts, user.login)
             after = search.pageInfo.endCursor
-        }
+        } while (search.pageInfo.hasNextPage)
         return waitingOnUser(facts, user.login)
     }
 
@@ -63,7 +68,7 @@ class GitHubApi(http: HttpClient) {
     private companion object {
         // ISSUE_ADVANCED is needed: the older ISSUE type returns nothing for this query (found in M0).
         const val SEARCH = "is:open is:pr (review-requested:@me OR reviewed-by:@me)"
-        // 25 per page; a reviewer with more than 200 open CLs sees the 200 most recently matched.
-        const val MAX_PAGES = 8
+        // GitHub search returns at most 1,000 results: https://docs.github.com/en/graphql/reference/search
+        const val SEARCH_LIMIT = 1000
     }
 }

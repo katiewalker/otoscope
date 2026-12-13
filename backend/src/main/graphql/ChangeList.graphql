@@ -31,6 +31,7 @@ fragment ChangeListFields on PullRequest {
 # ListChangeLists: every open CL the user is asked to review or has reviewed.
 query SearchChangeLists($query: String!, $login: String!, $after: String) {
   search(query: $query, type: ISSUE_ADVANCED, first: 25, after: $after) {
+    issueCount
     pageInfo { hasNextPage endCursor }
     nodes { ... on PullRequest { ...ChangeListFields } }
   }
