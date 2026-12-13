@@ -9,29 +9,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class SummarizeTest {
-    private fun t(h: Int) = Instant.parse("2026-12-01T00:00:00Z").plusSeconds(h * 3600L)
-
-    private fun facts(
-        number: Int = 1,
-        author: String = "sam-author",
-        lastReview: ChangeListFacts.Review? = null,
-        latestCommit: ChangeListFacts.CommitPoint? = ChangeListFacts.CommitPoint("c1", t(-1)),
-        requested: Boolean = false,
-        requestedAt: List<Instant> = emptyList(),
-        replies: List<Instant> = emptyList(),
-    ) = ChangeListFacts(
-        ref = ChangeListRef("acme", "widgets", number),
-        title = "CL $number",
-        author = Person(username = author, avatarUrl = "https://example.com/a.png"),
-        openedAt = t(0),
-        additions = 10, deletions = 2, changedFiles = 3,
-        lastReview = lastReview,
-        latestCommit = latestCommit,
-        reviewRequested = requested,
-        reviewRequestedAt = requestedAt,
-        authorRepliesAt = replies,
-    )
-
     @Test fun `no review is not reviewed yet, opened`() {
         val s = summarize(facts(requested = true, requestedAt = listOf(t(0))))
         assertEquals(Reason.NOT_REVIEWED_YET, s.reason)
@@ -93,4 +70,27 @@ class SummarizeTest {
         ), login = "rin-reviewer")
         assertEquals(listOf(2, 5, 1), list.map { it.changeList.changeListNumber })
     }
+
+    private fun t(h: Int) = Instant.parse("2026-12-01T00:00:00Z").plusSeconds(h * 3600L)
+
+    private fun facts(
+        number: Int = 1,
+        author: String = "sam-author",
+        lastReview: ChangeListFacts.Review? = null,
+        latestCommit: ChangeListFacts.CommitPoint? = ChangeListFacts.CommitPoint("c1", t(-1)),
+        requested: Boolean = false,
+        requestedAt: List<Instant> = emptyList(),
+        replies: List<Instant> = emptyList(),
+    ) = ChangeListFacts(
+        ref = ChangeListRef("acme", "widgets", number),
+        title = "CL $number",
+        author = Person(username = author, avatarUrl = "https://example.com/a.png"),
+        openedAt = t(0),
+        additions = 10, deletions = 2, changedFiles = 3,
+        lastReview = lastReview,
+        latestCommit = latestCommit,
+        reviewRequested = requested,
+        reviewRequestedAt = requestedAt,
+        authorRepliesAt = replies,
+    )
 }

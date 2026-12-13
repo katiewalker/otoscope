@@ -24,58 +24,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppTest {
-    private fun config(dir: Path) = Config(
-        publicUrl = "http://localhost",
-        port = 0,
-        dataDir = dir,
-        webDir = null,
-        githubClientId = "Iv23test",
-        githubClientSecret = "client-secret",
-        sessionKey = ByteArray(32) { 1 },
-        tokenKey = ByteArray(32) { 2 },
-    )
-
-    /** Fakes GitHub's token exchange, the GraphQL viewer query and token revocation. */
-    private val revoked = mutableListOf<String>()
-    private val fakeGitHub = HttpClient(MockEngine { req ->
-        val json = headersOf(HttpHeaders.ContentType, "application/json")
-        when (req.url.encodedPath) {
-            "/login/oauth/access_token" -> respond(
-                """{"access_token":"ghu_a","expires_in":28800,"refresh_token":"ghr_r","refresh_token_expires_in":15724800}""",
-                headers = json,
-            )
-            "/graphql" -> respond(
-                """{"data":{"viewer":{"databaseId":42,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"https://avatars.example/rin.png"}}}""",
-                headers = json,
-            )
-            "/applications/Iv23test/token" -> { revoked += req.url.toString(); respond("", HttpStatusCode.NoContent) }
-            else -> respond("", HttpStatusCode.NotFound)
-        }
-    }) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
-
-    private fun ApplicationTestBuilder.noRedirects() = createClient { followRedirects = false }
-
-    /** Runs the sign-in flow and returns the session cookie header. */
-    private suspend fun ApplicationTestBuilder.signIn(): String {
-        val client = noRedirects()
-        val login = client.get("/auth/login?returnTo=/acme/widgets/1")
-        assertEquals(HttpStatusCode.Found, login.status)
-        val location = login.headers[HttpHeaders.Location]!!
-        assertTrue(location.startsWith("https://github.com/login/oauth/authorize?client_id=Iv23test"))
-        val state = Regex("state=([0-9a-f]+)").find(location)!!.groupValues[1]
-        val stateCookie = login.headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("otoscope_signin=") }.substringBefore(";")
-
-        val wrong = client.get("/auth/callback?code=c&state=nope") { header(HttpHeaders.Cookie, stateCookie) }
-        assertEquals(HttpStatusCode.BadRequest, wrong.status)
-
-        val cb = client.get("/auth/callback?code=c&state=$state") { header(HttpHeaders.Cookie, stateCookie) }
-        assertEquals(HttpStatusCode.Found, cb.status)
-        assertEquals("/acme/widgets/1", cb.headers[HttpHeaders.Location])
-        val session = cb.headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("otoscope_session=") }
-        assertTrue("HttpOnly" in session)
-        return session.substringBefore(";")
-    }
-
     @Test fun `sign in, survive restart, sign out deletes tokens`() {
         val dir = Files.createTempDirectory("otoscope")
         var cookie = ""
@@ -144,5 +92,59 @@ class AppTest {
                 assertEquals("<p>otoscope</p>", r.bodyAsText(), path)
             }
         }
+    }
+
+    // A fake GitHub, and the sign-in flow the tests share.
+
+    private fun config(dir: Path) = Config(
+        publicUrl = "http://localhost",
+        port = 0,
+        dataDir = dir,
+        webDir = null,
+        githubClientId = "Iv23test",
+        githubClientSecret = "client-secret",
+        sessionKey = ByteArray(32) { 1 },
+        tokenKey = ByteArray(32) { 2 },
+    )
+
+    /** Fakes GitHub's token exchange, the GraphQL viewer query and token revocation. */
+    private val revoked = mutableListOf<String>()
+    private val fakeGitHub = HttpClient(MockEngine { req ->
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        when (req.url.encodedPath) {
+            "/login/oauth/access_token" -> respond(
+                """{"access_token":"ghu_a","expires_in":28800,"refresh_token":"ghr_r","refresh_token_expires_in":15724800}""",
+                headers = json,
+            )
+            "/graphql" -> respond(
+                """{"data":{"viewer":{"databaseId":42,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"https://avatars.example/rin.png"}}}""",
+                headers = json,
+            )
+            "/applications/Iv23test/token" -> { revoked += req.url.toString(); respond("", HttpStatusCode.NoContent) }
+            else -> respond("", HttpStatusCode.NotFound)
+        }
+    }) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
+
+    private fun ApplicationTestBuilder.noRedirects() = createClient { followRedirects = false }
+
+    /** Runs the sign-in flow and returns the session cookie header. */
+    private suspend fun ApplicationTestBuilder.signIn(): String {
+        val client = noRedirects()
+        val login = client.get("/auth/login?returnTo=/acme/widgets/1")
+        assertEquals(HttpStatusCode.Found, login.status)
+        val location = login.headers[HttpHeaders.Location]!!
+        assertTrue(location.startsWith("https://github.com/login/oauth/authorize?client_id=Iv23test"))
+        val state = Regex("state=([0-9a-f]+)").find(location)!!.groupValues[1]
+        val stateCookie = login.headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("otoscope_signin=") }.substringBefore(";")
+
+        val wrong = client.get("/auth/callback?code=c&state=nope") { header(HttpHeaders.Cookie, stateCookie) }
+        assertEquals(HttpStatusCode.BadRequest, wrong.status)
+
+        val cb = client.get("/auth/callback?code=c&state=$state") { header(HttpHeaders.Cookie, stateCookie) }
+        assertEquals(HttpStatusCode.Found, cb.status)
+        assertEquals("/acme/widgets/1", cb.headers[HttpHeaders.Location])
+        val session = cb.headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("otoscope_session=") }
+        assertTrue("HttpOnly" in session)
+        return session.substringBefore(";")
     }
 }
