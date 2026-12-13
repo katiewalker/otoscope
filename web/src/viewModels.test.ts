@@ -15,9 +15,17 @@ describe('matchesSearch', () => {
     ['match the owner/repo', 'acme/wid'],
     ["match the author's username", 'sam-a'],
     ["match the author's name, ignoring case", 'ortega'],
-  ])('%s', (_, search) => expect(matchesSearch(retryCl, search)).toBe(true))
+  ])('%s', (_, search) => {
+    const matched = matchesSearch(retryCl, search)
 
-  it("don't match a search that's in none of those", () => expect(matchesSearch(retryCl, 'nope')).toBe(false))
+    expect(matched).toBe(true)
+  })
+
+  it("don't match a search that's in none of those", () => {
+    const matched = matchesSearch(retryCl, 'nope')
+
+    expect(matched).toBe(false)
+  })
 })
 
 describe('groupChangeLists', () => {
@@ -43,8 +51,11 @@ describe('groupChangeLists', () => {
   })
 
   it('say "nothing waiting" when there are no CLs, and "no match" when the search matches none', () => {
-    expect(groupChangeLists([], '').empty).toBe('nothing-waiting')
-    expect(groupChangeLists(all, 'zzz').empty).toBe('no-match')
+    const noCls = groupChangeLists([], '')
+    const noMatch = groupChangeLists(all, 'zzz')
+
+    expect(noCls.empty).toBe('nothing-waiting')
+    expect(noMatch.empty).toBe('no-match')
   })
 })
 
@@ -56,7 +67,11 @@ describe('activityText', () => {
     ['say hours ago for earlier today', { kind: 'PUSHED', at: '2026-12-03T10:00:00Z' }, 'pushed 2h ago'],
     ['say yesterday for the day before', { kind: 'REPLIED', at: '2026-12-02T10:00:00Z' }, 'replied yesterday'],
     ['say days ago for older activity, and "asked again" for a review request', { kind: 'REVIEW_REQUESTED', at: '2026-11-30T10:00:00Z' }, 'asked again 3 days ago'],
-  ] as const)('%s', (_, activity, text) => expect(activityText(activity, now)).toBe(text))
+  ] as const)('%s', (_, activity, expected) => {
+    const text = activityText(activity, now)
+
+    expect(text).toBe(expected)
+  })
 })
 
 /** CL number [n], not reviewed yet; [over] sets the fields a test is about. */

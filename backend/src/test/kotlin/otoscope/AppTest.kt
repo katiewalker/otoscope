@@ -3,6 +3,7 @@ package otoscope
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -16,6 +17,30 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class AppTest {
+    @Test fun `Send the user to GitHub to sign in, then back to the page they started on with a session cookie`() = testApplication {
+        application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+        val client = noRedirects()
+
+        val login = client.get("/auth/login?returnTo=/acme/widgets/1")
+        val state = Regex("state=([0-9a-f]+)").find(login.headers[HttpHeaders.Location]!!)!!.groupValues[1]
+        val callback = client.get("/auth/callback?code=c&state=$state") { header(HttpHeaders.Cookie, login.cookie("otoscope_signin")) }
+
+        assertTrue(login.headers[HttpHeaders.Location]!!.startsWith("https://github.com/login/oauth/authorize?client_id=Iv23test"))
+        assertEquals(HttpStatusCode.Found, callback.status)
+        assertEquals("/acme/widgets/1", callback.headers[HttpHeaders.Location])
+        assertTrue("HttpOnly" in callback.setCookie("otoscope_session"))
+    }
+
+    @Test fun `Refuse a sign-in callback whose state isn't the one otoscope sent to GitHub`() = testApplication {
+        application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+        val client = noRedirects()
+        val login = client.get("/auth/login")
+
+        val callback = client.get("/auth/callback?code=c&state=not-the-state-otoscope-sent") { header(HttpHeaders.Cookie, login.cookie("otoscope_signin")) }
+
+        assertEquals(HttpStatusCode.BadRequest, callback.status)
+    }
+
     @Test fun `Keep the user signed in across a restart`() {
         github.user = FakeGitHub.User(id = 42, login = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")
         github.signInTokens = FakeGitHub.Tokens(access = "ghu_rin", refresh = "ghr_rin")
@@ -48,7 +73,7 @@ class AppTest {
             val laptop = signIn()
             val phone = signIn()
             val out = noRedirects().post("/auth/logout") { header(HttpHeaders.Cookie, laptop) }
-            clearedCookie = out.headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("otoscope_session=") }
+            clearedCookie = out.setCookie("otoscope_session")
             phoneStatus = client.get("/api/GetViewer") { header(HttpHeaders.Cookie, phone) }.status
         }
 
@@ -116,27 +141,20 @@ class AppTest {
 
     private fun ApplicationTestBuilder.noRedirects() = createClient { followRedirects = false }
 
-    /** Runs the sign-in flow, checking each step, and returns the session cookie header. */
+    /** Signs in through the fake GitHub, as a browser would, and returns the session cookie. */
     private suspend fun ApplicationTestBuilder.signIn(): String {
         val client = noRedirects()
-        val login = client.get("/auth/login?returnTo=/acme/widgets/1")
-        assertEquals(HttpStatusCode.Found, login.status)
-        val location = login.headers[HttpHeaders.Location]!!
-        assertTrue(location.startsWith("https://github.com/login/oauth/authorize?client_id=Iv23test"))
-        val state = Regex("state=([0-9a-f]+)").find(location)!!.groupValues[1]
-        val stateCookie = login.headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("otoscope_signin=") }.substringBefore(";")
-
-        // GitHub always sends back the state otoscope gave it, so any other state is refused.
-        val wrong = client.get("/auth/callback?code=c&state=nope") { header(HttpHeaders.Cookie, stateCookie) }
-        assertEquals(HttpStatusCode.BadRequest, wrong.status)
-
-        val cb = client.get("/auth/callback?code=c&state=$state") { header(HttpHeaders.Cookie, stateCookie) }
-        assertEquals(HttpStatusCode.Found, cb.status)
-        assertEquals("/acme/widgets/1", cb.headers[HttpHeaders.Location])
-        val session = cb.headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("otoscope_session=") }
-        assertTrue("HttpOnly" in session)
-        return session.substringBefore(";")
+        val login = client.get("/auth/login")
+        val state = Regex("state=([0-9a-f]+)").find(login.headers[HttpHeaders.Location]!!)!!.groupValues[1]
+        val callback = client.get("/auth/callback?code=c&state=$state") { header(HttpHeaders.Cookie, login.cookie("otoscope_signin")) }
+        return callback.cookie("otoscope_session")
     }
+
+    /** The whole Set-Cookie header for the cookie called [name]. */
+    private fun HttpResponse.setCookie(name: String) = headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("$name=") }
+
+    /** The cookie called [name], as a browser would send it back. */
+    private fun HttpResponse.cookie(name: String) = setCookie(name).substringBefore(";")
 
     private companion object {
         val TOKEN_KEY = ByteArray(32) { 2 }
