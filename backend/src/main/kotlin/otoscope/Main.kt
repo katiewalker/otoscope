@@ -40,10 +40,6 @@ import java.security.SecureRandom
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 
-/** The session cookie: a random ID that the token store maps to a user. */
-@Serializable
-data class SessionCookie(val id: String)
-
 /** Short-lived cookie holding the OAuth state between /auth/login and /auth/callback. */
 @Serializable
 data class SignInState(val state: String, val returnTo: String)
@@ -64,7 +60,7 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
     install(CallLogging) { filter { !it.request.path().startsWith("/assets/") } }
     install(ContentNegotiation) { json(Json { explicitNulls = false; ignoreUnknownKeys = true }) }
     install(Sessions) {
-        cookie<SessionCookie>("otoscope_session") {
+        cookie<SignIn>("otoscope_session") {
             cookie.httpOnly = true
             cookie.secure = config.secureCookies
             cookie.extensions["SameSite"] = "Lax"
@@ -83,7 +79,7 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
     }
     install(StatusPages) {
         exception<NotSignedIn> { call, e ->
-            call.sessions.clear<SessionCookie>()
+            call.sessions.clear<SignIn>()
             call.respond(HttpStatusCode.Unauthorized, Error(e.message ?: "Not signed in"))
         }
         exception<Throwable> { call, e ->
@@ -111,12 +107,12 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
                     call.respondText("Sign-in failed. Go back to otoscope and try again.", status = HttpStatusCode.BadRequest)
                     return@get
                 }
-                call.sessions.set(SessionCookie(auth.completeSignIn(code)))
+                call.sessions.set(auth.completeSignIn(code))
                 call.respondRedirect(expected.returnTo)
             }
             post("/logout") {
-                auth.signOut(call.sessions.get<SessionCookie>()?.id)
-                call.sessions.clear<SessionCookie>()
+                auth.signOut(call.sessions.get<SignIn>())
+                call.sessions.clear<SignIn>()
                 call.respond(HttpStatusCode.NoContent)
             }
         }
@@ -142,7 +138,7 @@ private inline fun <reified T : Any> Route.read(
     auth: GitHubAuth,
     crossinline answer: suspend ApplicationCall.(UserTokens) -> T,
 ) = get("/$name") {
-    call.respond(auth.asUser(call.sessions.get<SessionCookie>()?.id) { call.answer(it) })
+    call.respond(auth.asUser(call.sessions.get<SignIn>()) { call.answer(it) })
 }
 
 fun defaultHttpClient() = HttpClient(CIO) {
