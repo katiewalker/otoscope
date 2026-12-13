@@ -67,12 +67,14 @@ class AppTest {
     }
 
     @Test fun `Answer 400 to GetChangeList when the CL number is missing or isn't a number`() = testApplication {
-        application { otoscope(config(Files.createTempDirectory("otoscope")), fakeGitHub) }
+        application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
         val cookie = signIn()
-        for (query in listOf("owner=acme&repo=widgets", "owner=acme&repo=widgets&changeListNumber=one")) {
-            val r = client.get("/api/GetChangeList?$query") { header(HttpHeaders.Cookie, cookie) }
-            assertEquals(HttpStatusCode.BadRequest, r.status, query)
-        }
+        val missing = "owner=acme&repo=widgets"
+        val notANumber = "owner=acme&repo=widgets&changeListNumber=one"
+
+        val statuses = listOf(missing, notANumber).map { client.get("/api/GetChangeList?$it") { header(HttpHeaders.Cookie, cookie) }.status }
+
+        assertEquals(listOf(HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), statuses)
     }
 
     @Test fun `Answer the health check`() = testApplication {
