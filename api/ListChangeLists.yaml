@@ -18,5 +18,5 @@ schemas:
     properties:
       changeLists:
         type: array
-        description: Most recent activity first
-        items: { $ref: 'otoscope.yaml#/components/schemas/ChangeListSummary' }
+        description: All of them, most recent activity first. Not paged, because the list screen groups and counts the whole list.
+        items: { $ref: 'ChangeList.yaml#/schemas/ChangeListSummary' }
