@@ -111,7 +111,7 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
                 call.respondRedirect(expected.returnTo)
             }
             post("/logout") {
-                auth.signOut(call.sessions.get<SignIn>())
+                // Signs out this browser only. The tokens stay, so other browsers stay signed in.
                 call.sessions.clear<SignIn>()
                 call.respond(HttpStatusCode.NoContent)
             }
