@@ -48,10 +48,8 @@ class GitHubApiTest {
     }
 
     @Test fun `Read every page of search results, and keep only the CLs waiting on the user`() = runBlocking<Unit> {
-        val rin = UserTokens(userId = 42, login = "rin-reviewer", accessToken = "ghu_rin", accessExpiresAt = 0, refreshToken = "ghr_rin", refreshExpiresAt = 0)
-        val sam = Person(username = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png")
         val samsCl = pullRequest(number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z", additions = 10, deletions = 2, changedFiles = 3)
-        val rinsOwnCl = pullRequest(number = 8, title = "Fix a cog", author = sam.copy(username = "rin-reviewer"), openedAt = "2026-12-02T00:00:00Z")
+        val rinsOwnCl = pullRequest(number = 8, title = "Fix a cog", author = sam.copy(username = rin.login), openedAt = "2026-12-02T00:00:00Z")
         answers += searchPage(found = 2, hasNextPage = true, endCursor = "page2", samsCl)
         answers += searchPage(found = 2, hasNextPage = false, endCursor = null, rinsOwnCl)
 
@@ -95,14 +93,85 @@ class GitHubApiTest {
     }
 
     @Test fun `Fail rather than show part of the list when GitHub finds more CLs than its search returns`() {
-        val rin = UserTokens(userId = 42, login = "rin-reviewer", accessToken = "ghu_rin", accessExpiresAt = 0, refreshToken = "ghr_rin", refreshExpiresAt = 0)
         val oneMoreThanSearchReturns = 1001
         answers += searchPage(found = oneMoreThanSearchReturns, hasNextPage = true, endCursor = "page2")
 
         val e = runCatching { runBlocking { github.listChangeLists(rin) } }.exceptionOrNull()
 
         assertIs<IllegalStateException>(e)
-        assertEquals("GitHub found 1001 CLs for rin-reviewer, more than the 1000 its search returns", e.message)
+        assertEquals("GitHub found 1001 CLs for ${rin.login}, more than the 1000 its search returns", e.message)
+    }
+
+    @Test fun `Fetch the CL's older threads when GitHub sends only the newest 100`() = runBlocking<Unit> {
+        val reviewedAt = "2026-12-02T00:00:00Z"
+        val samRepliedAt = "2026-12-03T00:00:00Z"
+        val cl = pullRequest(
+            number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z",
+            myReview = review(at = reviewedAt, onCommit = "first-commit"),
+            reviewThreads = newestPage(olderCursor = "older-threads"),
+        )
+        answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
+        answers += """{"data":{"node":{"__typename":"PullRequest","reviewThreads":${newestPage(olderCursor = null,
+            thread(id = "rins-thread", startedBy = rin.login, comment(rin.login, reviewedAt), comment(sam.username, samRepliedAt)))}}}}"""
+
+        val list = github.listChangeLists(rin)
+
+        assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
+        assertTrue("\"before\":\"older-threads\"" in requests[1], requests[1])
+    }
+
+    @Test fun `Fetch a thread's older comments when GitHub sends only the newest 100`() = runBlocking<Unit> {
+        val reviewedAt = "2026-12-02T00:00:00Z"
+        val samRepliedAt = "2026-12-03T00:00:00Z"
+        val cl = pullRequest(
+            number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z",
+            myReview = review(at = reviewedAt, onCommit = "first-commit"),
+            reviewThreads = newestPage(olderCursor = null,
+                thread(id = "rins-thread", startedBy = rin.login, comment(rin.login, "2026-12-04T00:00:00Z"), olderCursor = "older-comments")),
+        )
+        answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
+        answers += """{"data":{"node":{"__typename":"PullRequestReviewThread","comments":${newestPage(olderCursor = null, comment(sam.username, samRepliedAt))}}}}"""
+
+        val list = github.listChangeLists(rin)
+
+        assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
+        assertTrue("\"id\":\"rins-thread\"" in requests[1] && "\"before\":\"older-comments\"" in requests[1], requests[1])
+    }
+
+    @Test fun `Fetch the rest of the CL's review requests when there are more than 100`() = runBlocking<Unit> {
+        val reviewedAt = "2026-12-02T00:00:00Z"
+        val askedAgainAt = "2026-12-03T00:00:00Z"
+        val cl = pullRequest(
+            number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z",
+            myReview = review(at = reviewedAt, onCommit = "first-commit"),
+            reviewRequests = firstPage(nextCursor = "more-requests", requested("kai-reviewer")),
+            requestEvents = newestPage(olderCursor = null, requestEvent(rin.login, askedAgainAt)),
+        )
+        answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
+        answers += """{"data":{"node":{"__typename":"PullRequest","reviewRequests":${firstPage(nextCursor = null, requested(rin.login))}}}}"""
+
+        val list = github.listChangeLists(rin)
+
+        assertEquals(Activity(ActivityKind.REVIEW_REQUESTED, askedAgainAt), list.single().lastActivity)
+        assertTrue("\"after\":\"more-requests\"" in requests[1], requests[1])
+    }
+
+    @Test fun `Fetch the CL's older review request events when GitHub sends only the newest 100`() = runBlocking<Unit> {
+        val reviewedAt = "2026-12-02T00:00:00Z"
+        val askedAgainAt = "2026-12-03T00:00:00Z"
+        val cl = pullRequest(
+            number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z",
+            myReview = review(at = reviewedAt, onCommit = "first-commit"),
+            reviewRequests = firstPage(nextCursor = null, requested(rin.login)),
+            requestEvents = newestPage(olderCursor = "older-events", requestEvent("kai-reviewer", "2026-12-04T00:00:00Z")),
+        )
+        answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
+        answers += """{"data":{"node":{"__typename":"PullRequest","timelineItems":${newestPage(olderCursor = null, requestEvent(rin.login, askedAgainAt))}}}}"""
+
+        val list = github.listChangeLists(rin)
+
+        assertEquals(Activity(ActivityKind.REVIEW_REQUESTED, askedAgainAt), list.single().lastActivity)
+        assertTrue("\"before\":\"older-events\"" in requests[1], requests[1])
     }
 
     // A fake GitHub GraphQL endpoint: tests queue its answers, one per request.
@@ -121,7 +190,13 @@ class GitHubApiTest {
     private fun searchPage(found: Int, hasNextPage: Boolean, endCursor: String?, vararg nodes: String) =
         """{"data":{"search":{"issueCount":$found,"pageInfo":{"hasNextPage":$hasNextPage,"endCursor":${endCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}}}"""
 
-    /** A pull request in acme/widgets with one commit from before it was opened, and no reviews, requests or threads. */
+    private val rin = UserTokens(userId = 42, login = "rin-reviewer", accessToken = "ghu_rin", accessExpiresAt = 0, refreshToken = "ghr_rin", refreshExpiresAt = 0)
+    private val sam = Person(username = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png")
+
+    /**
+     * A pull request in acme/widgets with one commit ("first-commit") from before it was opened.
+     * By default the user hasn't reviewed it, and it has no review requests or threads.
+     */
     private fun pullRequest(
         number: Int,
         title: String,
@@ -130,15 +205,43 @@ class GitHubApiTest {
         additions: Int = 1,
         deletions: Int = 1,
         changedFiles: Int = 1,
+        myReview: String? = null,
+        reviewRequests: String = firstPage(nextCursor = null),
+        requestEvents: String = newestPage(olderCursor = null),
+        reviewThreads: String = newestPage(olderCursor = null),
     ) = """
-        {"__typename":"PullRequest","number":$number,"title":"$title","createdAt":"$openedAt",
+        {"__typename":"PullRequest","id":"pr-$number","number":$number,"title":"$title","createdAt":"$openedAt",
          "additions":$additions,"deletions":$deletions,"changedFiles":$changedFiles,
          "repository":{"name":"widgets","owner":{"__typename":"Organization","login":"acme"}},
          "author":{"__typename":"User","login":"${author.username}","avatarUrl":"${author.avatarUrl}","name":"${author.name}"},
-         "myReviews":{"nodes":[]},
+         "myReviews":{"nodes":[${myReview.orEmpty()}]},
          "commits":{"nodes":[{"commit":{"oid":"first-commit","committedDate":"2026-11-30T00:00:00Z"}}]},
-         "reviewRequests":{"nodes":[]},
-         "requestEvents":{"nodes":[]},
-         "reviewThreads":{"nodes":[]}}
+         "reviewRequests":$reviewRequests,
+         "requestEvents":$requestEvents,
+         "reviewThreads":$reviewThreads}
     """
+
+    private fun review(at: String, onCommit: String) = """{"submittedAt":"$at","commit":{"oid":"$onCommit"}}"""
+
+    /** A page of a list read from the start, as reviewRequests is. */
+    private fun firstPage(nextCursor: String?, vararg nodes: String) =
+        """{"pageInfo":{"hasNextPage":${nextCursor != null},"endCursor":${nextCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}"""
+
+    /** A page of a list read from the end (newest first), as threads, comments and timeline events are. */
+    private fun newestPage(olderCursor: String?, vararg nodes: String) =
+        """{"pageInfo":{"hasPreviousPage":${olderCursor != null},"startCursor":${olderCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}"""
+
+    private fun requested(login: String) =
+        """{"__typename":"ReviewRequest","requestedReviewer":{"__typename":"User","login":"$login"}}"""
+
+    private fun requestEvent(login: String, at: String) =
+        """{"__typename":"ReviewRequestedEvent","createdAt":"$at","requestedReviewer":{"__typename":"User","login":"$login"}}"""
+
+    private fun comment(author: String, at: String) =
+        """{"__typename":"PullRequestReviewComment","author":{"__typename":"User","login":"$author"},"createdAt":"$at"}"""
+
+    /** A thread whose first comment is by [startedBy]; [newest] are its newest comments as GitHub sends them with the CL. */
+    private fun thread(id: String, startedBy: String, vararg newest: String, olderCursor: String? = null) =
+        """{"__typename":"PullRequestReviewThread","id":"$id","first":{"nodes":[{"author":{"__typename":"User","login":"$startedBy"}}]},
+            "latest":${newestPage(olderCursor, *newest)}}"""
 }

@@ -1,7 +1,9 @@
 # The fields otoscope needs from a pull request to build a ChangeListSummary.
-# GitHub needs a limit of 1 to 100 on every list, so lists that otoscope wants whole ask for 100.
+# GitHub needs a limit of 1 to 100 on every list, so each list asks for 100 and
+# GitHubApi fetches the rest with the More* queries below when there are more.
 # https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#node-limit
 fragment ChangeListFields on PullRequest {
+  id
   number
   title
   createdAt
@@ -15,17 +17,40 @@ fragment ChangeListFields on PullRequest {
   }
   commits(last: 1) { nodes { commit { oid committedDate } } }
   reviewRequests(first: 100) {
-    nodes { requestedReviewer { __typename ... on User { login } } }
+    pageInfo { hasNextPage endCursor }
+    nodes { ...ReviewRequestFields }
   }
   requestEvents: timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) {
-    nodes { ... on ReviewRequestedEvent { createdAt requestedReviewer { __typename ... on User { login } } } }
+    pageInfo { hasPreviousPage startCursor }
+    nodes { ... on ReviewRequestedEvent { ...RequestEventFields } }
   }
   reviewThreads(last: 100) {
-    nodes {
-      first: comments(first: 1) { nodes { author { login } } }
-      latest: comments(last: 100) { nodes { author { login } createdAt } }
-    }
+    pageInfo { hasPreviousPage startCursor }
+    nodes { ...ThreadFields }
   }
+}
+
+fragment ReviewRequestFields on ReviewRequest {
+  requestedReviewer { __typename ... on User { login } }
+}
+
+fragment RequestEventFields on ReviewRequestedEvent {
+  createdAt
+  requestedReviewer { __typename ... on User { login } }
+}
+
+fragment ThreadFields on PullRequestReviewThread {
+  id
+  first: comments(first: 1) { nodes { author { login } } }
+  latest: comments(last: 100) {
+    pageInfo { hasPreviousPage startCursor }
+    nodes { ...ThreadCommentFields }
+  }
+}
+
+fragment ThreadCommentFields on PullRequestReviewComment {
+  author { login }
+  createdAt
 }
 
 # ListChangeLists: every open CL the user is asked to review or has reviewed.
@@ -43,6 +68,50 @@ query GetChangeList($owner: String!, $repo: String!, $number: Int!, $login: Stri
     pullRequest(number: $number) {
       ...ChangeListFields
       bodyHTML
+    }
+  }
+}
+
+query MoreReviewRequests($id: ID!, $after: String!) {
+  node(id: $id) {
+    ... on PullRequest {
+      reviewRequests(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { ...ReviewRequestFields }
+      }
+    }
+  }
+}
+
+query MoreRequestEvents($id: ID!, $before: String!) {
+  node(id: $id) {
+    ... on PullRequest {
+      timelineItems(last: 100, before: $before, itemTypes: [REVIEW_REQUESTED_EVENT]) {
+        pageInfo { hasPreviousPage startCursor }
+        nodes { ... on ReviewRequestedEvent { ...RequestEventFields } }
+      }
+    }
+  }
+}
+
+query MoreReviewThreads($id: ID!, $before: String!) {
+  node(id: $id) {
+    ... on PullRequest {
+      reviewThreads(last: 100, before: $before) {
+        pageInfo { hasPreviousPage startCursor }
+        nodes { ...ThreadFields }
+      }
+    }
+  }
+}
+
+query MoreThreadComments($id: ID!, $before: String!) {
+  node(id: $id) {
+    ... on PullRequestReviewThread {
+      comments(last: 100, before: $before) {
+        pageInfo { hasPreviousPage startCursor }
+        nodes { ...ThreadCommentFields }
+      }
     }
   }
 }
