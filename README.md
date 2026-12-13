@@ -23,5 +23,3 @@ Code review for GitHub pull requests.
 cd web && npm ci && npm run dev  # web app on :5173, forwarding /api and /auth to :8080
 cd web && npm test               # web tests
 ```
-
-GitHub's GraphQL API isn't reachable from Claude Code cloud sessions, so calls that use it only work locally or on Fly.
