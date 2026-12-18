@@ -6,7 +6,7 @@ import com.apollographql.apollo.api.Query
 import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
-import otoscope.api.model.ChangeListSummary
+import otoscope.api.model.ListChangeListsResponse
 import otoscope.api.model.Person
 import otoscope.github.graphql.MoreRequestEventsQuery
 import otoscope.github.graphql.MoreReviewRequestsQuery
@@ -26,7 +26,7 @@ import otoscope.github.graphql.ViewerQuery
  * ```
  * val github = GitHubApi(http)
  * val me: Person = github.viewer(accessToken).person
- * val waiting: List<ChangeListSummary> = github.listChangeLists(user)
+ * val firstPage = github.listChangeLists(user, page = null)
  * ```
  */
 class GitHubApi(http: HttpClient) {
@@ -45,21 +45,17 @@ class GitHubApi(http: HttpClient) {
     }
 
     /**
-     * ListChangeLists: one search for CLs the user is asked to review or has reviewed, read to the
-     * last page. Fails rather than show part of the list if GitHub finds more than its search returns.
+     * ListChangeLists: one page of the search for CLs the user is asked to review or has reviewed.
+     * [page] is the previous response's nextPage, or null for the first page.
      */
-    suspend fun listChangeLists(user: UserTokens): List<ChangeListSummary> {
-        val facts = mutableListOf<ChangeListFacts>()
-        var after: String? = null
-        do {
-            val search = query(user.accessToken, SearchChangeListsQuery(SEARCH, user.login, Optional.presentIfNotNull(after))).search
-            check(search.issueCount <= SEARCH_LIMIT) {
-                "GitHub found ${search.issueCount} CLs for ${user.login}, more than the $SEARCH_LIMIT its search returns"
-            }
-            for (pr in search.nodes.orEmpty().mapNotNull { it?.onPullRequest?.changeListFields }) facts += facts(user, pr)
-            after = search.pageInfo.endCursor
-        } while (search.pageInfo.hasNextPage)
-        return waitingOnUser(facts, user.login)
+    suspend fun listChangeLists(user: UserTokens, page: String?): ListChangeListsResponse {
+        val search = query(user.accessToken, SearchChangeListsQuery(SEARCH, user.login, Optional.presentIfNotNull(page))).search
+        val facts = search.nodes.orEmpty().mapNotNull { it?.onPullRequest?.changeListFields }.map { facts(user, it) }
+        return ListChangeListsResponse(
+            changeLists = waitingOnUser(facts, user.login),
+            nextPage = search.pageInfo.endCursor.takeIf { search.pageInfo.hasNextPage },
+            searchLimitReached = search.issueCount > SEARCH_LIMIT,
+        )
     }
 
     /** The CL's facts, after fetching the rest of any list GitHub cut off at 100 items. */
@@ -124,7 +120,7 @@ class GitHubApi(http: HttpClient) {
 
     private companion object {
         // ISSUE_ADVANCED is needed: the older ISSUE type returns nothing for this query (found in M0).
-        const val SEARCH = "is:open is:pr (review-requested:@me OR reviewed-by:@me)"
+        const val SEARCH = "is:open is:pr (review-requested:@me OR reviewed-by:@me) sort:updated-desc"
         // GitHub search returns at most 1,000 results: https://docs.github.com/en/graphql/reference/search
         const val SEARCH_LIMIT = 1000
     }
