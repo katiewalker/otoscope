@@ -47,7 +47,8 @@ class ChangeListFacts(
     data class Thread(val startedBy: String?, val comments: List<GitHubReviewCommentFields>)
 
     /** True if the CL is someone else's and isn't waiting on its author. */
-    fun isWaitingOnUser(): Boolean = !userIsAuthor && reasonAndActivity().first != ReasonForShowing.WAITING_ON_AUTHOR
+    fun isWaitingOnUser(): Boolean =
+        !userIsAuthor && reasonAndActivity().first != ReasonForShowing.WAITING_ON_AUTHOR
 
     /** The CL as the list and review screens show it. */
     fun toSummary(): ChangeListSummary {
@@ -68,13 +69,18 @@ class ChangeListFacts(
      * Why the CL is or isn't on the user's list, and the author's latest activity.
      *
      * Not reviewed yet: no submitted review from the user.
-     * Back for another round: reviewed, and since then the author pushed (the head commit differs from
-     * the reviewed one), replied on one of the user's threads, or asked for the user's review again.
+     *
+     * Back for another round: reviewed, and since then the author pushed (the head commit differs
+     * from the reviewed one), replied on one of the user's threads, or asked for the user's review
+     * again.
+     *
      * Otherwise it's waiting on the author.
      */
     private fun reasonAndActivity(): Pair<ReasonForShowing, Activity> {
         val pushedAt = latestCommit?.madeAt?.takeIf { it.isAfter(openedAt) }
-        val latestAuthorAction = pushedAt?.let { Activity(ActivityKind.PUSHED, it.toString()) } ?: Activity(ActivityKind.OPENED, openedAt.toString())
+        val latestAuthorAction =
+            pushedAt?.let { Activity(ActivityKind.PUSHED, it.toString()) }
+                ?: Activity(ActivityKind.OPENED, openedAt.toString())
         val review = lastReview ?: return ReasonForShowing.NOT_REVIEWED_YET to latestAuthorAction
         val since = review.submittedAt
         val pushed = latestCommit != null && latestCommit.id != review.commit

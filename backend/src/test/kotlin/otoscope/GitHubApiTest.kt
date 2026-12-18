@@ -112,30 +112,46 @@ class GitHubApiTest {
             assertEquals(listOf(false, true), page.changeLists.map { it.userIsAuthor })
         }
 
-    @Test fun `Return the CL's facts and description`() = runBlocking<Unit> {
-        val pr = pullRequest(number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z")
-        answers += """{"data":{"repository":{"pullRequest":${pr.trimEnd().dropLast(1)},"bodyHTML":"<p>Adds a gear.</p>"}}}}"""
+    @Test
+    fun `Return the CL's facts and description`() =
+        runBlocking<Unit> {
+            val pr =
+                pullRequest(
+                    number = 7,
+                    title = "Add a gear",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                )
+            answers +=
+                """{"data":{"repository":{"pullRequest":${pr.trimEnd().dropLast(1)},"bodyHTML":"<p>Adds a gear.</p>"}}}}"""
 
-        val cl = github.getChangeList(rin, ChangeListRef("acme", "widgets", 7))
+            val cl = github.getChangeList(rin, ChangeListRef("acme", "widgets", 7))
 
-        assertEquals("<p>Adds a gear.</p>", cl.descriptionHtml)
-        assertEquals(ChangeListRef("acme", "widgets", 7), cl.facts.ref)
-        assertEquals("Add a gear", cl.facts.title)
-        assertEquals(sam, cl.facts.author)
-    }
+            assertEquals("<p>Adds a gear.</p>", cl.descriptionHtml)
+            assertEquals(ChangeListRef("acme", "widgets", 7), cl.facts.ref)
+            assertEquals("Add a gear", cl.facts.title)
+            assertEquals(sam, cl.facts.author)
+        }
 
-    @Test fun `Throw NotFound when GitHub can't find the CL or the user can't see it`() {
+    @Test
+    fun `Throw NotFound when GitHub can't find the CL or the user can't see it`() {
         // GitHub's answer for a repo that doesn't exist or that the user can't see.
-        answers += """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/secret'."}]}"""
+        answers +=
+            """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/secret'."}]}"""
 
-        val error = runCatching { runBlocking { github.getChangeList(rin, ChangeListRef("acme", "secret", 7)) } }.exceptionOrNull()
+        val error = runCatching {
+            runBlocking { github.getChangeList(rin, ChangeListRef("acme", "secret", 7)) }
+        }
+            .exceptionOrNull()
 
         assertIs<NotFound>(error)
     }
 
-    @Test fun `Pass GitHub's cursor back and forth as the resume token`() = runBlocking<Unit> {
-        answers += searchPage(found = 60, hasNextPage = true, endCursor = "cursor-after-50")
-        answers += searchPage(found = 60, hasNextPage = false, endCursor = "cursor-after-60")
+    @Test
+    fun `Pass GitHub's cursor back and forth as the resume token`() =
+        runBlocking<Unit> {
+            answers += searchPage(found = 60, hasNextPage = true, endCursor = "cursor-after-50")
+            answers += searchPage(found = 60, hasNextPage = false, endCursor = "cursor-after-60")
 
             val first = github.listChangeLists(rin, resumeToken = null)
             val second = github.listChangeLists(rin, resumeToken = first.resumeToken)

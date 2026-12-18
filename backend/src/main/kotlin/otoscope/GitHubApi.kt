@@ -6,24 +6,23 @@ import com.apollographql.apollo.api.Query
 import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
+import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Person
 import otoscope.github.graphql.GitHubMoreReviewCommentsQuery
 import otoscope.github.graphql.GitHubMoreReviewRequestedEventsQuery
 import otoscope.github.graphql.GitHubMoreReviewRequestsQuery
 import otoscope.github.graphql.GitHubMoreReviewThreadsQuery
+import otoscope.github.graphql.GitHubPullRequestQuery
 import otoscope.github.graphql.GitHubSearchPullRequestsQuery
 import otoscope.github.graphql.GitHubViewerQuery
 import otoscope.github.graphql.fragment.GitHubPullRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewCommentFields
 import otoscope.github.graphql.fragment.GitHubReviewThreadFields
-import otoscope.api.model.ChangeListRef
-import otoscope.api.model.Person
-import otoscope.github.graphql.GitHubPullRequestQuery
 
 /**
- * GitHub's GraphQL API, called with a user's access token. Nothing is cached, so losing
- * access on GitHub takes effect on the next call. Throws [NotSignedIn] if GitHub rejects
- * the token, and [NotFound] if the user can't see what they asked for.
+ * GitHub's GraphQL API, called with a user's access token. Nothing is cached, so losing access on
+ * GitHub takes effect on the next call. Throws [NotSignedIn] if GitHub rejects the token, and
+ * [NotFound] if the user can't see what they asked for.
  *
  * ```
  * val github = GitHubApi(http)
@@ -90,8 +89,14 @@ class GitHubApi(http: HttpClient) {
     data class ChangeListDetails(val facts: ChangeListFacts, val descriptionHtml: String)
 
     suspend fun getChangeList(user: UserTokens, ref: ChangeListRef): ChangeListDetails {
-        val pr = query(user.accessToken, GitHubPullRequestQuery(ref.owner, ref.repo, ref.changeListNumber, user.login))
-            .repository?.pullRequest ?: throw NotFound("No CL ${ref.owner}/${ref.repo}#${ref.changeListNumber}")
+        val pr =
+            query(
+                    user.accessToken,
+                    GitHubPullRequestQuery(ref.owner, ref.repo, ref.changeListNumber, user.login),
+                )
+                .repository
+                ?.pullRequest
+                ?: throw NotFound("No CL ${ref.owner}/${ref.repo}#${ref.changeListNumber}")
         return ChangeListDetails(facts(user, pr.gitHubPullRequestFields), pr.bodyHTML)
     }
 
@@ -225,10 +230,14 @@ class GitHubApi(http: HttpClient) {
                 throw NotSignedIn("GitHub rejected the token")
             throw e
         }
-        // A repo or pull request the user can't see comes back as null data plus a NOT_FOUND error; callers turn the null into NotFound.
-        // GitHub puts "type" at the top level of each error, which Apollo keeps in nonStandardFields.
-        val errors = response.errors.orEmpty().filter { it.nonStandardFields?.get("type") != "NOT_FOUND" }
-        if (errors.isNotEmpty()) error("GitHub GraphQL errors: ${errors.joinToString { it.message }}")
+        // A repo or pull request the user can't see comes back as null data plus a NOT_FOUND error;
+        // callers turn the null into NotFound.
+        // GitHub puts "type" at the top level of each error, which Apollo keeps in
+        // nonStandardFields.
+        val errors =
+            response.errors.orEmpty().filter { it.nonStandardFields?.get("type") != "NOT_FOUND" }
+        if (errors.isNotEmpty())
+            error("GitHub GraphQL errors: ${errors.joinToString { it.message }}")
         return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
     }
 

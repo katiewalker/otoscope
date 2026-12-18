@@ -4,6 +4,11 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import otoscope.api.model.Activity
+import otoscope.api.model.ActivityKind
+import otoscope.api.model.ChangeListRef
+import otoscope.api.model.Person
+import otoscope.api.model.ReasonForShowing
 
 class ChangeListFactsTest {
     @Test
@@ -116,7 +121,8 @@ class ChangeListFactsTest {
         assertFalse(waiting)
     }
 
-    @Test fun `Show "waiting on author" for a CL with nothing new since the user's review`() {
+    @Test
+    fun `Show "waiting on author" for a CL with nothing new since the user's review`() {
         val cl = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2))
 
         val s = cl.toSummary()

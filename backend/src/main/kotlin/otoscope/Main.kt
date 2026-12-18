@@ -32,6 +32,10 @@ import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
 import io.ktor.server.sessions.set
 import io.ktor.server.util.getOrFail
+import java.security.SecureRandom
+import java.time.Instant
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
@@ -90,7 +94,9 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             call.sessions.clear<SignIn>()
             call.respond(HttpStatusCode.Unauthorized, Error(e.message ?: "Not signed in"))
         }
-        exception<NotFound> { call, e -> call.respond(HttpStatusCode.NotFound, Error(e.message ?: "Not found")) }
+        exception<NotFound> { call, e ->
+            call.respond(HttpStatusCode.NotFound, Error(e.message ?: "Not found"))
+        }
         // Ktor throws this for a missing or malformed parameter, e.g. from getOrFail.
         exception<BadRequestException> { call, e ->
             call.respond(HttpStatusCode.BadRequest, Error(e.message ?: "Bad request"))
@@ -155,9 +161,17 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             }
             read("GetChangeList", auth) {
                 val query = request.queryParameters
-                val ref = ChangeListRef(query.getOrFail("owner"), query.getOrFail("repo"), query.getOrFail<Int>("changeListNumber"))
+                val ref =
+                    ChangeListRef(
+                        query.getOrFail("owner"),
+                        query.getOrFail("repo"),
+                        query.getOrFail<Int>("changeListNumber"),
+                    )
                 val cl = github.getChangeList(it, ref)
-                GetChangeListResponse(summary = cl.facts.toSummary(), descriptionHtml = cl.descriptionHtml)
+                GetChangeListResponse(
+                    summary = cl.facts.toSummary(),
+                    descriptionHtml = cl.descriptionHtml,
+                )
             }
         }
 
