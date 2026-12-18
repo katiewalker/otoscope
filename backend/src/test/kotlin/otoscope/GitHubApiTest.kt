@@ -13,12 +13,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import otoscope.GitHubJson.comment
-import otoscope.GitHubJson.newestPage
+import otoscope.GitHubJson.firstPage
+import otoscope.GitHubJson.latestReview
 import otoscope.GitHubJson.pullRequest
 import otoscope.GitHubJson.review
 import otoscope.GitHubJson.searchPage
-import otoscope.GitHubJson.thread
 import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListRef
@@ -207,7 +206,7 @@ class GitHubApiTest {
         }
 
     @Test
-    fun `Fetch the CL's older threads when GitHub sends only the newest 100`() =
+    fun `Fetch the rest of the CL's latest reviews when GitHub sends only the first 100`() =
         runBlocking<Unit> {
             val reviewedAt = "2026-12-02T00:00:00Z"
             val samRepliedAt = "2026-12-03T00:00:00Z"
@@ -218,56 +217,18 @@ class GitHubApiTest {
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
                     myReview = review(at = reviewedAt, onCommit = "first-commit"),
-                    reviewThreads = newestPage(olderCursor = "older-threads"),
+                    latestReviews =
+                        firstPage(moreCursor = "more-reviews", latestReview(rin.login, reviewedAt)),
                 )
             answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
             answers +=
-                """{"data":{"node":{"__typename":"PullRequest","reviewThreads":${newestPage(olderCursor = null,
-            thread(id = "rins-thread", startedBy = rin.login, comment(rin.login, reviewedAt), comment(sam.username, samRepliedAt)),)}}}}"""
+                """{"data":{"node":{"__typename":"PullRequest","latestReviews":${firstPage(moreCursor = null, latestReview(sam.username, samRepliedAt))}}}}"""
 
             val list =
                 github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
 
             assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
-            assertTrue(""""before":"older-threads"""" in requests[1], requests[1])
-        }
-
-    @Test
-    fun `Fetch a thread's older comments when GitHub sends only the newest 100`() =
-        runBlocking<Unit> {
-            val reviewedAt = "2026-12-02T00:00:00Z"
-            val samRepliedAt = "2026-12-03T00:00:00Z"
-            val cl =
-                pullRequest(
-                    number = 7,
-                    title = "Add a gear",
-                    author = sam,
-                    openedAt = "2026-12-01T00:00:00Z",
-                    myReview = review(at = reviewedAt, onCommit = "first-commit"),
-                    reviewThreads =
-                        newestPage(
-                            olderCursor = null,
-                            thread(
-                                id = "rins-thread",
-                                startedBy = rin.login,
-                                comment(rin.login, "2026-12-04T00:00:00Z"),
-                                olderCursor = "older-comments",
-                            ),
-                        ),
-                )
-            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
-            answers +=
-                """{"data":{"node":{"__typename":"PullRequestReviewThread","comments":${newestPage(olderCursor = null, comment(sam.username, samRepliedAt))}}}}"""
-
-            val list =
-                github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
-
-            assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
-            assertTrue(
-                """"id":"rins-thread"""" in requests[1] &&
-                    """"before":"older-comments"""" in requests[1],
-                requests[1],
-            )
+            assertTrue(""""after":"more-reviews"""" in requests[1], requests[1])
         }
 
     // A fake GitHub GraphQL endpoint: tests queue its answers, one per request.
