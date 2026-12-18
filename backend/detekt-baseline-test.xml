@@ -1,0 +1,34 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MaxLineLength:AppTest.kt:AppTest$@Test</ID>
+    <ID>MaxLineLength:AppTest.kt:AppTest$application { otoscope(config(Files.createTempDirectory("otoscope")).copy(webDir = web), github.http) }</ID>
+    <ID>MaxLineLength:AppTest.kt:AppTest$assertEquals("""{"viewer":{"username":"rin-reviewer","avatarUrl":"https://avatars.example/rin.png","name":"Rin Reviewer"}}""", viewer)</ID>
+    <ID>MaxLineLength:AppTest.kt:AppTest$assertTrue(login.headers[HttpHeaders.Location]!!.startsWith("https://github.com/login/oauth/authorize?client_id=Iv23test"))</ID>
+    <ID>MaxLineLength:AppTest.kt:AppTest$github.user = FakeGitHub.User(id = 42, login = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")</ID>
+    <ID>MaxLineLength:AppTest.kt:AppTest$private</ID>
+    <ID>MaxLineLength:AppTest.kt:AppTest$private fun tokensOnDisk</ID>
+    <ID>MaxLineLength:AppTest.kt:AppTest$val callback = client.get("/auth/callback?code=c&amp;state=$state") { header(HttpHeaders.Cookie, login.cookie("otoscope_signin")) }</ID>
+    <ID>MaxLineLength:AppTest.kt:AppTest$val callback = client.get("/auth/callback?code=c&amp;state=not-the-state-otoscope-sent") { header(HttpHeaders.Cookie, login.cookie("otoscope_signin")) }</ID>
+    <ID>MaxLineLength:AppTest.kt:AppTest$viewer = client.get("/api/GetViewer") { header(HttpHeaders.Cookie, cookie) }.bodyAsText()</ID>
+    <ID>MaxLineLength:FakeGitHub.kt:FakeGitHub$"""{"data":{"viewer":{"databaseId":${user.id},"login":"${user.login}","name":"${user.name}","avatarUrl":"${user.avatarUrl}"}}}"""</ID>
+    <ID>MaxLineLength:FakeGitHub.kt:FakeGitHub$*</ID>
+    <ID>MaxLineLength:FakeGitHub.kt:FakeGitHub$private suspend</ID>
+    <ID>MaxLineLength:FakeGitHub.kt:FakeGitHub$respond(refreshTokens?.json() ?: """{"error":"bad_refresh_token"}""", headers = JSON)</ID>
+    <ID>MaxLineLength:FakeGitHub.kt:FakeGitHub$var</ID>
+    <ID>MaxLineLength:FakeGitHub.kt:FakeGitHub.Tokens$data</ID>
+    <ID>MaxLineLength:GitHubApiTest.kt:GitHubApiTest$@Test</ID>
+    <ID>MaxLineLength:GitHubApiTest.kt:GitHubApiTest$answer = """{"data":{"viewer":{"databaseId":42,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"https://avatars.example/rin.png"}}}"""</ID>
+    <ID>MaxLineLength:GitHubApiTest.kt:GitHubApiTest$assertEquals(GitHubApi.Viewer(42, Person(username = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")), viewer)</ID>
+    <ID>MaxLineLength:GitHubAuthTest.kt:GitHubAuthTest$@Test</ID>
+    <ID>MaxLineLength:GitHubAuthTest.kt:GitHubAuthTest$github.refreshTokens = FakeGitHub.Tokens(access = "ghu_from_refresh", refresh = "ghr_from_refresh")</ID>
+    <ID>MaxLineLength:GitHubAuthTest.kt:GitHubAuthTest$github.signInTokens = FakeGitHub.Tokens(access = "ghu_from_sign_in", refresh = "ghr_from_sign_in", accessLifetime = 3600)</ID>
+    <ID>MaxLineLength:GitHubAuthTest.kt:GitHubAuthTest$github.signInTokens = FakeGitHub.Tokens(access = "ghu_from_sign_in", refresh = "ghr_from_sign_in", accessLifetime = 3600, refreshLifetime = 7200)</ID>
+    <ID>MaxLineLength:GitHubAuthTest.kt:GitHubAuthTest$github.signInTokens = FakeGitHub.Tokens(access = "ghu_rin", refresh = "ghr_rin", accessLifetime = 3600, refreshLifetime = 7200)</ID>
+    <ID>MaxLineLength:GitHubAuthTest.kt:GitHubAuthTest$private val auth = GitHubAuth(config(), store, github.http, GitHubApi(github.http), now = { clock })</ID>
+    <ID>MaxLineLength:GitHubAuthTest.kt:GitHubAuthTest$private val store = TokenStore(Files.createTempDirectory("tokens").resolve("tokens.enc"), ByteArray(32) { 2 })</ID>
+    <ID>MaxLineLength:GitHubAuthTest.kt:GitHubAuthTest$val gitHubRejectsTheToken: suspend (UserTokens) -> Unit = { throw NotSignedIn("GitHub rejected the token") } // As GitHubApi does on a 401.</ID>
+    <ID>MaxLineLength:TokenStoreTest.kt:TokenStoreTest$@Test</ID>
+  </CurrentIssues>
+</SmellBaseline>

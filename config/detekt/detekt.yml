@@ -1,0 +1,4 @@
+style:
+  MaxLineLength:
+    # ktfmt's kotlinlang style wraps at 100, so this flags only the lines it can't wrap.
+    maxLineLength: 100
