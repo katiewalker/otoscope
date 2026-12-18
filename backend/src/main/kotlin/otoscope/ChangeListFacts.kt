@@ -1,5 +1,6 @@
 package otoscope
 
+import java.time.Instant
 import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListSummary
@@ -8,7 +9,6 @@ import otoscope.github.graphql.fragment.GitHubPullRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewCommentFields
 import otoscope.github.graphql.fragment.GitHubReviewRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewRequestedEventFields
-import java.time.Instant
 
 /**
  * What otoscope knows about one CL from the user's side: whether it's waiting on them, and why.
@@ -38,13 +38,15 @@ class ChangeListFacts(
     val authorRepliesAt: List<Instant>,
 ) {
     data class Review(val submittedAt: Instant, val commit: String?)
+
     data class CommitPoint(val id: String, val madeAt: Instant)
 
     /** A review thread: who started it, and all its comments. */
     data class Thread(val startedBy: String?, val comments: List<GitHubReviewCommentFields>)
 
     /** True if the CL is someone else's and isn't waiting on its author. */
-    fun isWaitingOnUser(): Boolean = !userIsAuthor && reasonAndActivity().first != ReasonForShowing.WAITING_ON_AUTHOR
+    fun isWaitingOnUser(): Boolean =
+        !userIsAuthor && reasonAndActivity().first != ReasonForShowing.WAITING_ON_AUTHOR
 
     /** The CL as the list and review screens show it. */
     fun toSummary(): ChangeListSummary {
@@ -65,21 +67,35 @@ class ChangeListFacts(
      * Why the CL is or isn't on the user's list, and the author's latest activity.
      *
      * Not reviewed yet: no submitted review from the user.
-     * Back for another round: reviewed, and since then the author pushed (the head commit differs from
-     * the reviewed one), replied on one of the user's threads, or asked for the user's review again.
+     *
+     * Back for another round: reviewed, and since then the author pushed (the head commit differs
+     * from the reviewed one), replied on one of the user's threads, or asked for the user's review
+     * again.
+     *
      * Otherwise it's waiting on the author.
      */
     private fun reasonAndActivity(): Pair<ReasonForShowing, Activity> {
         val pushedAt = latestCommit?.madeAt?.takeIf { it.isAfter(openedAt) }
-        val latestAuthorAction = pushedAt?.let { Activity(ActivityKind.PUSHED, it.toString()) } ?: Activity(ActivityKind.OPENED, openedAt.toString())
+        val latestAuthorAction =
+            pushedAt?.let { Activity(ActivityKind.PUSHED, it.toString()) }
+                ?: Activity(ActivityKind.OPENED, openedAt.toString())
         val review = lastReview ?: return ReasonForShowing.NOT_REVIEWED_YET to latestAuthorAction
         val since = review.submittedAt
         val pushed = latestCommit != null && latestCommit.id != review.commit
         val candidates = buildList {
-            if (pushed) add(Activity(ActivityKind.PUSHED, maxOf(latestCommit!!.madeAt, openedAt).toString()))
-            authorRepliesAt.filter { it.isAfter(since) }.maxOrNull()?.let { add(Activity(ActivityKind.REPLIED, it.toString())) }
+            if (pushed)
+                add(
+                    Activity(ActivityKind.PUSHED, maxOf(latestCommit!!.madeAt, openedAt).toString())
+                )
+            authorRepliesAt
+                .filter { it.isAfter(since) }
+                .maxOrNull()
+                ?.let { add(Activity(ActivityKind.REPLIED, it.toString())) }
             if (reviewRequested && !pushed) {
-                reviewRequestedAt.filter { it.isAfter(since) }.maxOrNull()?.let { add(Activity(ActivityKind.REVIEW_REQUESTED, it.toString())) }
+                reviewRequestedAt
+                    .filter { it.isAfter(since) }
+                    .maxOrNull()
+                    ?.let { add(Activity(ActivityKind.REVIEW_REQUESTED, it.toString())) }
             }
         }
         if (candidates.isEmpty()) return ReasonForShowing.WAITING_ON_AUTHOR to latestAuthorAction
@@ -88,8 +104,9 @@ class ChangeListFacts(
 
     companion object {
         /**
-         * The facts about pull request [pr] for the user [login]. The lists are passed in whole, because
-         * GitHub sends at most 100 items of each with the pull request; GitHubApi fetches the rest.
+         * The facts about pull request [pr] for the user [login]. The lists are passed in whole,
+         * because GitHub sends at most 100 items of each with the pull request; GitHubApi fetches
+         * the rest.
          */
         fun fromPullRequestFields(
             login: String,
