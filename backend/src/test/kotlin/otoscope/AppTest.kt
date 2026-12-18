@@ -46,8 +46,8 @@ class AppTest {
 
             assertTrue(
                 login.headers[HttpHeaders.Location]!!.startsWith(
-                    "https://github.com/login/oauth/authorize?client_id=Iv23test"
-                )
+                    "https://github.com/login/oauth/authorize?client_id=Iv23test",
+                ),
             )
             assertEquals(HttpStatusCode.Found, callback.status)
             assertEquals("/acme/widgets/1", callback.headers[HttpHeaders.Location])

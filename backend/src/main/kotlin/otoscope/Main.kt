@@ -75,7 +75,7 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             Json {
                 explicitNulls = false
                 ignoreUnknownKeys = true
-            }
+            },
         )
     }
     install(Sessions) {
