@@ -18,6 +18,8 @@ data class Config(
     val webDir: Path?,
     val githubClientId: String,
     val githubClientSecret: String,
+    /** Shared with GitHub to sign webhooks. */
+    val webhookSecret: String,
     /** Signs the session cookie. */
     val sessionKey: ByteArray,
     /** AES-256 key for the token file. */
@@ -49,6 +51,7 @@ data class Config(
                 webDir = env["WEB_DIR"]?.let(Path::of),
                 githubClientId = env["GITHUB_CLIENT_ID"] ?: "Iv23liQfDk9BkME5xHIo",
                 githubClientSecret = need("GITHUB_CLIENT_SECRET"),
+                webhookSecret = need("GITHUB_WEBHOOK_SECRET"),
                 sessionKey = key("SESSION_KEY"),
                 tokenKey = key("TOKEN_KEY"),
             )

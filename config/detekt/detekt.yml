@@ -5,3 +5,5 @@ style:
     maxLineLength: 100
     excludeCommentStatements: true
     excludes: ['**/test/**']
+  ReturnCount:
+    excludeGuardClauses: true
