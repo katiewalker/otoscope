@@ -7,13 +7,12 @@ import otoscope.api.model.ChangeListSummary
 import otoscope.api.model.ReasonForShowing
 import otoscope.github.graphql.fragment.GitHubPullRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewCommentFields
-import otoscope.github.graphql.fragment.GitHubReviewRequestedEventFields
 
 /**
  * What otoscope knows about one CL from the user's side: whether it's waiting on them, and why.
  *
  * ```
- * val facts = ChangeListFacts.fromPullRequestFields(login, pr, reviewRequested, reviewRequestedEvents, threads)
+ * val facts = ChangeListFacts.fromPullRequestFields(login, pr, reviewRequested, threads)
  * if (facts.isWaitingOnUser()) show(facts.toSummary())
  * ```
  */
@@ -23,7 +22,8 @@ class ChangeListFacts(
     /** The user's latest submitted review, if any. */
     val lastReview: Review?,
     val latestCommit: CommitPoint?,
-    val reviewRequests: ReviewRequests,
+    /** The user is asked to review the CL right now. */
+    val reviewRequested: Boolean,
     /** Times of the author's comments on threads the user started. */
     val authorRepliesAt: List<Instant>,
 ) {
@@ -33,13 +33,12 @@ class ChangeListFacts(
         val title: String,
         val author: GitHubUser,
         val openedAt: Instant,
+        /** When anything about the pull request last changed. */
+        val updatedAt: Instant,
         val additions: Int,
         val deletions: Int,
         val changedFiles: Int,
     )
-
-    /** Whether the user's review is requested right now, and when it was asked for. */
-    data class ReviewRequests(val pending: Boolean, val madeAt: List<Instant>)
 
     data class Review(val submittedAt: Instant, val commit: String?)
 
@@ -98,12 +97,10 @@ class ChangeListFacts(
                 .filter { it.isAfter(since) }
                 .maxOrNull()
                 ?.let { add(Activity(ActivityKind.REPLIED, it.toString())) }
-            if (reviewRequests.pending && !pushed) {
-                reviewRequests.madeAt
-                    .filter { it.isAfter(since) }
-                    .maxOrNull()
-                    ?.let { add(Activity(ActivityKind.REVIEW_REQUESTED, it.toString())) }
-            }
+            // GitHub drops a request once the user reviews, so a request now was made since then.
+            // GitHub keeps no time for a request, so use the pull request's last change.
+            if (reviewRequested && !pushed)
+                add(Activity(ActivityKind.REVIEW_REQUESTED, about.updatedAt.toString()))
         }
         if (candidates.isEmpty()) return ReasonForShowing.WAITING_ON_AUTHOR to latestAuthorAction
         return ReasonForShowing.BACK_FOR_ANOTHER_ROUND to candidates.maxBy { Instant.parse(it.at) }
@@ -119,7 +116,6 @@ class ChangeListFacts(
             login: String,
             pr: GitHubPullRequestFields,
             reviewRequested: Boolean,
-            reviewRequestedEvents: List<GitHubReviewRequestedEventFields>,
             threads: List<Thread>,
         ): ChangeListFacts {
             val author =
@@ -143,6 +139,7 @@ class ChangeListFacts(
                         title = pr.title,
                         author = author,
                         openedAt = Instant.parse(pr.createdAt),
+                        updatedAt = Instant.parse(pr.updatedAt),
                         additions = pr.additions,
                         deletions = pr.deletions,
                         changedFiles = pr.changedFiles,
@@ -150,19 +147,7 @@ class ChangeListFacts(
                 userIsAuthor = author.login.equals(login, ignoreCase = true),
                 lastReview = review,
                 latestCommit = commit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
-                reviewRequests =
-                    ReviewRequests(
-                        pending = reviewRequested,
-                        madeAt =
-                            reviewRequestedEvents
-                                .filter {
-                                    it.requestedReviewer
-                                        ?.onUser
-                                        ?.login
-                                        .equals(login, ignoreCase = true)
-                                }
-                                .map { Instant.parse(it.createdAt) },
-                    ),
+                reviewRequested = reviewRequested,
                 authorRepliesAt =
                     threads
                         .filter { it.startedBy.equals(login, ignoreCase = true) }

@@ -1,4 +1,4 @@
-# A pull request, with the reviews, review request events and review threads that show whether it's
+# A pull request, with the reviews and review threads that show whether it's
 # waiting on the viewer. $login is the viewer's login.
 # GitHub needs a limit of 1 to 100 on every connection and allows 500,000 nodes a call, so connections
 # ask for 100 (a thread's comments for 50, so a search page of 50 pull requests stays under the cap),
@@ -9,6 +9,7 @@ fragment GitHubPullRequestFields on PullRequest {
   number
   title
   createdAt
+  updatedAt
   additions
   deletions
   changedFiles
@@ -18,19 +19,10 @@ fragment GitHubPullRequestFields on PullRequest {
     nodes { submittedAt commit { oid } }
   }
   commits(last: 1) { nodes { commit { oid committedDate } } }
-  reviewRequestedEvents: timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) {
-    pageInfo { hasPreviousPage startCursor }
-    nodes { ... on ReviewRequestedEvent { ...GitHubReviewRequestedEventFields } }
-  }
   reviewThreads(last: 100) {
     pageInfo { hasPreviousPage startCursor }
     nodes { ...GitHubReviewThreadFields }
   }
-}
-
-fragment GitHubReviewRequestedEventFields on ReviewRequestedEvent {
-  createdAt
-  requestedReviewer { __typename ... on User { login } }
 }
 
 fragment GitHubReviewThreadFields on PullRequestReviewThread {
@@ -81,17 +73,6 @@ query GitHubMoreReviewRequests($id: ID!, $after: String!) {
       reviewRequests(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
         nodes { ...GitHubReviewRequestFields }
-      }
-    }
-  }
-}
-
-query GitHubMoreReviewRequestedEvents($id: ID!, $before: String!) {
-  node(id: $id) {
-    ... on PullRequest {
-      timelineItems(last: 100, before: $before, itemTypes: [REVIEW_REQUESTED_EVENT]) {
-        pageInfo { hasPreviousPage startCursor }
-        nodes { ... on ReviewRequestedEvent { ...GitHubReviewRequestedEventFields } }
       }
     }
   }

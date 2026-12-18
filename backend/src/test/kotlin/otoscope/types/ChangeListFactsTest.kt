@@ -86,28 +86,14 @@ class ChangeListFactsTest {
                 openedAt = hour(0),
                 latestCommitAt = hour(0),
                 reviewedAt = hour(2),
-                requestedAt = listOf(hour(0), hour(6)),
+                reviewRequested = true,
+                updatedAt = hour(6),
             )
 
         val s = cl.toSummary()
 
         assertEquals(ReasonForShowing.BACK_FOR_ANOTHER_ROUND, s.reason)
         assertEquals(Activity(ActivityKind.REVIEW_REQUESTED, hour(6).toString()), s.lastActivity)
-    }
-
-    @Test
-    fun `Ignore review requests from before the review`() {
-        val cl =
-            facts(
-                openedAt = hour(0),
-                latestCommitAt = hour(0),
-                reviewedAt = hour(2),
-                requestedAt = listOf(hour(0)),
-            )
-
-        val waiting = cl.isWaitingOnUser()
-
-        assertFalse(waiting)
     }
 
     @Test
@@ -139,7 +125,8 @@ class ChangeListFactsTest {
         openedAt: Instant,
         latestCommitAt: Instant,
         reviewedAt: Instant? = null,
-        requestedAt: List<Instant> = emptyList(),
+        reviewRequested: Boolean = false,
+        updatedAt: Instant = latestCommitAt,
         replies: List<Instant> = emptyList(),
     ) =
         ChangeListFacts(
@@ -154,6 +141,7 @@ class ChangeListFactsTest {
                             avatarUrl = "https://example.com/a.png",
                         ),
                     openedAt = openedAt,
+                    updatedAt = updatedAt,
                     additions = 10,
                     deletions = 2,
                     changedFiles = 3,
@@ -167,11 +155,7 @@ class ChangeListFactsTest {
                     )
                 },
             latestCommit = ChangeListFacts.CommitPoint("latest-commit", latestCommitAt),
-            reviewRequests =
-                ChangeListFacts.ReviewRequests(
-                    pending = requestedAt.isNotEmpty(),
-                    madeAt = requestedAt,
-                ),
+            reviewRequested = reviewRequested,
             authorRepliesAt = replies,
         )
 }
