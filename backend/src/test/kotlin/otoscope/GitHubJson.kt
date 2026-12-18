@@ -10,7 +10,7 @@ object GitHubJson {
 
     /**
      * A pull request in acme/widgets with one commit ("first-commit") from before it was opened. By
-     * default the user hasn't reviewed it, and it has no review request events or threads.
+     * default the user hasn't reviewed it, and it has no threads.
      */
     fun pullRequest(
         number: Int,
@@ -21,17 +21,16 @@ object GitHubJson {
         deletions: Int = 1,
         changedFiles: Int = 1,
         myReview: String? = null,
-        reviewRequestedEvents: String = newestPage(olderCursor = null),
+        updatedAt: String = openedAt,
         reviewThreads: String = newestPage(olderCursor = null),
     ) =
         """
-        {"__typename":"PullRequest","id":"pr-$number","number":$number,"title":"$title","createdAt":"$openedAt",
+        {"__typename":"PullRequest","id":"pr-$number","number":$number,"title":"$title","createdAt":"$openedAt","updatedAt":"$updatedAt",
          "additions":$additions,"deletions":$deletions,"changedFiles":$changedFiles,
          "repository":{"name":"widgets","owner":{"__typename":"Organization","login":"acme"}},
          "author":{"__typename":"User","login":"${author.username}","avatarUrl":"${author.avatarUrl}","name":"${author.name}"},
          "myReviews":{"nodes":[${myReview.orEmpty()}]},
          "commits":{"nodes":[{"commit":{"oid":"first-commit","committedDate":"2026-11-30T00:00:00Z"}}]},
-         "reviewRequestedEvents":$reviewRequestedEvents,
          "reviewThreads":$reviewThreads}
     """
 
@@ -51,9 +50,6 @@ object GitHubJson {
 
     fun requested(login: String) =
         """{"__typename":"ReviewRequest","requestedReviewer":{"__typename":"User","login":"$login"}}"""
-
-    fun requestEvent(login: String, at: String) =
-        """{"__typename":"ReviewRequestedEvent","createdAt":"$at","requestedReviewer":{"__typename":"User","login":"$login"}}"""
 
     fun comment(author: String, at: String) =
         """{"__typename":"PullRequestReviewComment","author":{"__typename":"User","login":"$author"},"createdAt":"$at"}"""

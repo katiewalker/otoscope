@@ -10,7 +10,6 @@ import io.ktor.http.HttpStatusCode
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Person
 import otoscope.github.graphql.GitHubMoreReviewCommentsQuery
-import otoscope.github.graphql.GitHubMoreReviewRequestedEventsQuery
 import otoscope.github.graphql.GitHubMoreReviewRequestsQuery
 import otoscope.github.graphql.GitHubMoreReviewThreadsQuery
 import otoscope.github.graphql.GitHubPullRequestQuery
@@ -18,7 +17,6 @@ import otoscope.github.graphql.GitHubSearchPullRequestsQuery
 import otoscope.github.graphql.GitHubViewerQuery
 import otoscope.github.graphql.fragment.GitHubPullRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewCommentFields
-import otoscope.github.graphql.fragment.GitHubReviewRequestedEventFields
 import otoscope.github.graphql.fragment.GitHubReviewThreadFields
 import otoscope.types.ChangeListDetails
 import otoscope.types.ChangeListFacts
@@ -136,7 +134,6 @@ class GitHubApi(http: HttpClient) {
         reviewRequested: Boolean,
     ): ChangeListFacts {
         val token = user.accessToken
-        val events = allReviewRequestedEvents(token, pr)
         val threads = allReviewThreads(token, pr)
         val fullThreads = threads.map {
             ChangeListFacts.Thread(
@@ -148,39 +145,8 @@ class GitHubApi(http: HttpClient) {
             user.login,
             pr,
             reviewRequested,
-            events,
             fullThreads,
         )
-    }
-
-    private suspend fun allReviewRequestedEvents(
-        token: String,
-        pr: GitHubPullRequestFields,
-    ): List<GitHubReviewRequestedEventFields> {
-        val gone = { "Pull request ${pr.number} has gone" }
-        return pr.reviewRequestedEvents.let { list ->
-            allPages(
-                list.nodes.orEmpty().mapNotNull {
-                    it?.onReviewRequestedEvent?.gitHubReviewRequestedEventFields
-                },
-                list.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
-            ) { before ->
-                val more =
-                    checkNotNull(
-                        query(token, GitHubMoreReviewRequestedEventsQuery(pr.id, before))
-                            .node
-                            ?.onPullRequest
-                            ?.timelineItems,
-                        gone,
-                    )
-                Page(
-                    more.nodes.orEmpty().mapNotNull {
-                        it?.onReviewRequestedEvent?.gitHubReviewRequestedEventFields
-                    },
-                    more.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
-                )
-            }
-        }
     }
 
     private suspend fun allReviewThreads(
