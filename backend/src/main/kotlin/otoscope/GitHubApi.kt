@@ -189,7 +189,7 @@ class GitHubApi(http: HttpClient) {
                         query(token, GitHubMoreReviewCommentsQuery(thread.id, before))
                             .node
                             ?.onPullRequestReviewThread
-                            ?.comments
+                            ?.comments,
                     ) {
                         "Thread ${thread.id} has gone"
                     }
