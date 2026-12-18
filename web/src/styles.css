@@ -100,3 +100,13 @@ a:hover { color: var(--indigo-dark); }
   .list-top-bar, .list-main { padding-left: 16px; padding-right: 16px; }
   .search-box input { width: 100%; }
 }
+.warning-bar {
+  margin: 0; padding: 10px 14px; border: 1px solid #f0d58a; border-radius: 8px;
+  background: #fdf6dc; color: var(--ink-2); font-size: 14px;
+}
+.show-more {
+  align-self: flex-start; padding: 8px 16px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--paper); font: inherit; font-size: 14px; color: var(--indigo); cursor: pointer;
+}
+.show-more:hover:not(:disabled) { border-color: var(--lilac-line); background: var(--lilac); }
+.show-more:disabled { color: var(--muted); cursor: default; }

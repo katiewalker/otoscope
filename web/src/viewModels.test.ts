@@ -35,7 +35,7 @@ describe('groupChangeLists', () => {
   const all = [openedDec1, openedDec3, backDec2]
 
   it('put "Back for another round" first, and sort each group by latest activity', () => {
-    const { groups, empty } = groupChangeLists(all, '')
+    const { groups, empty } = groupChangeLists(all, '', false)
 
     expect(empty).toBe('none')
     expect(groups.map((g) => [g.title, g.changeLists])).toEqual([
@@ -45,17 +45,31 @@ describe('groupChangeLists', () => {
   })
 
   it('hide the groups a search leaves empty, so their counts disappear too', () => {
-    const { groups } = groupChangeLists(all, 'safari')
+    const { groups } = groupChangeLists(all, 'safari', false)
 
     expect(groups.map((g) => [g.title, g.changeLists])).toEqual([['Not reviewed yet', [openedDec3]]])
   })
 
   it('say "nothing waiting" when there are no CLs, and "no match" when the search matches none', () => {
-    const noCls = groupChangeLists([], '')
-    const noMatch = groupChangeLists(all, 'zzz')
+    const noCls = groupChangeLists([], '', false)
+    const noMatch = groupChangeLists(all, 'zzz', false)
 
     expect(noCls.empty).toBe('nothing-waiting')
     expect(noMatch.empty).toBe('no-match')
+  })
+
+  it('count each group, with a "+" while more pages could add to it', () => {
+    const allLoaded = groupChangeLists(all, '', false)
+    const moreToLoad = groupChangeLists(all, '', true)
+
+    expect(allLoaded.groups.map((g) => g.count)).toEqual(['1', '2'])
+    expect(moreToLoad.groups.map((g) => g.count)).toEqual(['1+', '2+'])
+  })
+
+  it('don\'t say "nothing waiting" while more pages could still have CLs', () => {
+    const { empty } = groupChangeLists([], '', true)
+
+    expect(empty).toBe('none')
   })
 })
 
