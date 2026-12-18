@@ -12,8 +12,12 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -22,15 +26,6 @@ import otoscope.GitHubJson.review
 import otoscope.GitHubJson.searchPage
 import otoscope.api.model.ListChangeListsResponse
 import otoscope.api.model.Person
-import java.nio.file.Files
-import java.nio.file.Path
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class AppTest {
     @Test
@@ -137,7 +132,8 @@ class AppTest {
         assertTrue("message" in r.bodyAsText())
     }
 
-    @Test fun `Refuse a webhook delivery that isn't signed with the webhook secret`() = testApplication {
+    @Test
+    fun `Refuse a webhook delivery that isn't signed with the webhook secret`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
         val ping = """{"zen":"Keep it logically awesome."}"""
         val wrongSignature = sign(ping, secret = "not-the-webhook-secret")
@@ -147,18 +143,23 @@ class AppTest {
         assertEquals(HttpStatusCode.Unauthorized, status)
     }
 
-    @Test fun `Accept a webhook delivery signed with the webhook secret, and accept GitHub's redelivery of it`() = testApplication {
-        application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
-        val ping = """{"zen":"Keep it logically awesome."}"""
+    @Test
+    fun `Accept a webhook delivery signed with the webhook secret, and accept GitHub's redelivery of it`() =
+        testApplication {
+            application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+            val ping = """{"zen":"Keep it logically awesome."}"""
 
-        val first = webhook(ping, delivery = "d1", signature = sign(ping, secret = WEBHOOK_SECRET))
-        val redelivery = webhook(ping, delivery = "d1", signature = sign(ping, secret = WEBHOOK_SECRET))
+            val first =
+                webhook(ping, delivery = "d1", signature = sign(ping, secret = WEBHOOK_SECRET))
+            val redelivery =
+                webhook(ping, delivery = "d1", signature = sign(ping, secret = WEBHOOK_SECRET))
 
-        assertEquals(HttpStatusCode.Accepted, first)
-        assertEquals(HttpStatusCode.Accepted, redelivery)
-    }
+            assertEquals(HttpStatusCode.Accepted, first)
+            assertEquals(HttpStatusCode.Accepted, redelivery)
+        }
 
-    @Test fun `Delete the user's tokens when GitHub reports that they revoked otoscope`() {
+    @Test
+    fun `Delete the user's tokens when GitHub reports that they revoked otoscope`() {
         github.user = github.user.copy(id = 42, login = "rin-reviewer")
         val dir = Files.createTempDirectory("otoscope")
         val revoked = """{"action":"revoked","sender":{"id":42,"login":"rin-reviewer"}}"""
@@ -169,7 +170,13 @@ class AppTest {
             application { otoscope(config(dir), github.http) }
             signIn()
             tokensBefore = tokensOnDisk(dir, userId = 42)
-            status = webhook(revoked, delivery = "d2", signature = sign(revoked, secret = WEBHOOK_SECRET), event = "github_app_authorization")
+            status =
+                webhook(
+                    revoked,
+                    delivery = "d2",
+                    signature = sign(revoked, secret = WEBHOOK_SECRET),
+                    event = "github_app_authorization",
+                )
         }
 
         assertNotNull(tokensBefore)
@@ -177,18 +184,58 @@ class AppTest {
         assertNull(tokensOnDisk(dir, userId = 42))
     }
 
-    @Test fun `List the CLs waiting on the user, most recent activity first, with GitHub's cursor and search limit`() {
-        github.user = FakeGitHub.User(id = 42, login = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")
-        val sam = Person(username = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png")
-        val rin = Person(username = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")
-        github.searchPage = searchPage(
-            found = 1001, hasNextPage = true, endCursor = "cursor-after-this-page",
-            pullRequest(number = 1, title = "Opened first", author = sam, openedAt = "2026-12-01T00:00:00Z"),
-            pullRequest(number = 2, title = "Opened later", author = sam, openedAt = "2026-12-03T00:00:00Z"),
-            pullRequest(number = 3, title = "Rin's own", author = rin, openedAt = "2026-12-04T00:00:00Z"),
-            pullRequest(number = 4, title = "Reviewed, nothing new", author = sam, openedAt = "2026-12-04T00:00:00Z",
-                myReview = review(at = "2026-12-05T00:00:00Z", onCommit = "first-commit")),
-        )
+    @Test
+    fun `List the CLs waiting on the user, most recent activity first, with GitHub's cursor and search limit`() {
+        github.user =
+            FakeGitHub.User(
+                id = 42,
+                login = "rin-reviewer",
+                name = "Rin Reviewer",
+                avatarUrl = "https://avatars.example/rin.png",
+            )
+        val sam =
+            Person(
+                username = "sam-author",
+                name = "Sam Ortega",
+                avatarUrl = "https://avatars.example/sam.png",
+            )
+        val rin =
+            Person(
+                username = "rin-reviewer",
+                name = "Rin Reviewer",
+                avatarUrl = "https://avatars.example/rin.png",
+            )
+        github.searchPage =
+            searchPage(
+                found = 1001,
+                hasNextPage = true,
+                endCursor = "cursor-after-this-page",
+                pullRequest(
+                    number = 1,
+                    title = "Opened first",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                ),
+                pullRequest(
+                    number = 2,
+                    title = "Opened later",
+                    author = sam,
+                    openedAt = "2026-12-03T00:00:00Z",
+                ),
+                pullRequest(
+                    number = 3,
+                    title = "Rin's own",
+                    author = rin,
+                    openedAt = "2026-12-04T00:00:00Z",
+                ),
+                pullRequest(
+                    number = 4,
+                    title = "Reviewed, nothing new",
+                    author = sam,
+                    openedAt = "2026-12-04T00:00:00Z",
+                    myReview = review(at = "2026-12-05T00:00:00Z", onCommit = "first-commit"),
+                ),
+            )
 
         var page: ListChangeListsResponse? = null
         testApplication {
@@ -259,17 +306,18 @@ class AppTest {
     // Tests set up what this fake GitHub answers.
     private val github = FakeGitHub()
 
-    private fun config(dir: Path) = Config(
-        publicUrl = "http://localhost",
-        port = 0,
-        dataDir = dir,
-        webDir = null,
-        githubClientId = "Iv23test",
-        githubClientSecret = "client-secret",
-        webhookSecret = WEBHOOK_SECRET,
-        sessionKey = ByteArray(32) { 1 },
-        tokenKey = TOKEN_KEY,
-    )
+    private fun config(dir: Path) =
+        Config(
+            publicUrl = "http://localhost",
+            port = 0,
+            dataDir = dir,
+            webDir = null,
+            githubClientId = "Iv23test",
+            githubClientSecret = "client-secret",
+            webhookSecret = WEBHOOK_SECRET,
+            sessionKey = ByteArray(32) { 1 },
+            tokenKey = TOKEN_KEY,
+        )
 
     private fun tokensOnDisk(dir: Path, userId: Long) = runBlocking {
         TokenStore(dir.resolve("tokens.enc"), TOKEN_KEY).user(userId)
@@ -290,17 +338,27 @@ class AppTest {
         return callback.cookie("otoscope_session")
     }
 
-    private suspend fun ApplicationTestBuilder.webhook(body: String, delivery: String, signature: String, event: String = "ping") =
-        client.post("/webhook/github") {
-            header("X-GitHub-Event", event)
-            header("X-GitHub-Delivery", delivery)
-            header("X-Hub-Signature-256", signature)
-            setBody(body)
-        }.status
+    private suspend fun ApplicationTestBuilder.webhook(
+        body: String,
+        delivery: String,
+        signature: String,
+        event: String = "ping",
+    ) =
+        client
+            .post("/webhook/github") {
+                header("X-GitHub-Event", event)
+                header("X-GitHub-Delivery", delivery)
+                header("X-Hub-Signature-256", signature)
+                setBody(body)
+            }
+            .status
 
     /** Signs a webhook body the way GitHub does. */
     private fun sign(body: String, secret: String): String {
-        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(secret.toByteArray(), "HmacSHA256")) }
+        val mac =
+            Mac.getInstance("HmacSHA256").apply {
+                init(SecretKeySpec(secret.toByteArray(), "HmacSHA256"))
+            }
         return "sha256=" + mac.doFinal(body.toByteArray()).toHex()
     }
 

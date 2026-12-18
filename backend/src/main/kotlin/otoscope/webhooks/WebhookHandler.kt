@@ -17,7 +17,12 @@ class WebhookHandler(private val verifier: WebhookVerifier, private val auth: Gi
     private val deliveries = DeliveryIds()
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun handle(event: String?, delivery: String?, signature: String?, body: ByteArray): WebhookResult {
+    suspend fun handle(
+        event: String?,
+        delivery: String?,
+        signature: String?,
+        body: ByteArray,
+    ): WebhookResult {
         if (!verifier.isValid(body, signature)) {
             log.warn("Dropped webhook {} ({}): bad signature", delivery, event)
             return WebhookResult.BAD_SIGNATURE
@@ -26,18 +31,29 @@ class WebhookHandler(private val verifier: WebhookVerifier, private val auth: Gi
             log.info("Ignored repeated webhook {} ({})", delivery, event)
             return WebhookResult.DUPLICATE
         }
-        val payload = runCatching { json.parseToJsonElement(body.decodeToString()).jsonObject }.getOrNull()
+        val payload = runCatching {
+            json.parseToJsonElement(body.decodeToString()).jsonObject
+        }.getOrNull()
         val action = payload?.get("action")?.jsonPrimitive?.content
-        log.info("Webhook {} event={} action={} {}", delivery, event, action, payload?.describe() ?: "")
+        log.info(
+            "Webhook {} event={} action={} {}",
+            delivery,
+            event,
+            action,
+            payload?.describe() ?: "",
+        )
         if (event == "github_app_authorization" && action == "revoked") {
-            payload?.get("sender")?.jsonObject?.get("id")?.jsonPrimitive?.long?.let { auth.forget(it) }
+            payload?.get("sender")?.jsonObject?.get("id")?.jsonPrimitive?.long?.let {
+                auth.forget(it)
+            }
         }
         return WebhookResult.ACCEPTED
     }
 
     private fun JsonObject.describe(): String {
         val repo = get("repository")?.jsonObject?.get("full_name")?.jsonPrimitive?.content
-        val pr = (get("pull_request") ?: get("issue"))?.jsonObject?.get("number")?.jsonPrimitive?.content
+        val pr =
+            (get("pull_request") ?: get("issue"))?.jsonObject?.get("number")?.jsonPrimitive?.content
         return listOfNotNull(repo, pr?.let { "#$it" }).joinToString("")
     }
 }

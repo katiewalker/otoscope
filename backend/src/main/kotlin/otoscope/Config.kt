@@ -25,16 +25,22 @@ data class Config(
     /** AES-256 key for the token file. */
     val tokenKey: ByteArray,
 ) {
-    val secureCookies get() = publicUrl.startsWith("https://")
-    val callbackUrl get() = "$publicUrl/auth/callback"
+    val secureCookies
+        get() = publicUrl.startsWith("https://")
+
+    val callbackUrl
+        get() = "$publicUrl/auth/callback"
 
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): Config {
-            fun need(name: String) = env[name]?.takeIf { it.isNotBlank() }
-                ?: error("Missing environment variable $name")
-            fun key(name: String) = Base64.getDecoder().decode(need(name)).also {
-                require(it.size == 32) { "$name must be 32 bytes, base64-encoded (openssl rand -base64 32)" }
-            }
+            fun need(name: String) =
+                env[name]?.takeIf { it.isNotBlank() } ?: error("Missing environment variable $name")
+            fun key(name: String) =
+                Base64.getDecoder().decode(need(name)).also {
+                    require(it.size == 32) {
+                        "$name must be 32 bytes, base64-encoded (openssl rand -base64 32)"
+                    }
+                }
             return Config(
                 publicUrl = need("PUBLIC_URL").trimEnd('/'),
                 port = env["PORT"]?.toInt() ?: 8080,

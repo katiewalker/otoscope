@@ -35,6 +35,10 @@ import io.ktor.server.sessions.sessions
 import io.ktor.server.sessions.set
 import io.ktor.server.util.getOrFail
 import io.ktor.utils.io.toByteArray
+import java.security.SecureRandom
+import java.time.Instant
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
@@ -46,10 +50,6 @@ import otoscope.api.model.ListChangeListsResponse
 import otoscope.webhooks.WebhookHandler
 import otoscope.webhooks.WebhookResult
 import otoscope.webhooks.WebhookVerifier
-import java.security.SecureRandom
-import java.time.Instant
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.minutes
 
 /** Short-lived cookie holding the OAuth state between /auth/login and /auth/callback. */
 @Serializable data class SignInState(val state: String, val returnTo: String)
@@ -151,15 +151,18 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
 
         post("/webhook/github") {
             val body = call.receiveChannel().toByteArray()
-            val result = webhooks.handle(
-                event = call.request.header("X-GitHub-Event"),
-                delivery = call.request.header("X-GitHub-Delivery"),
-                signature = call.request.header("X-Hub-Signature-256"),
-                body = body,
-            )
+            val result =
+                webhooks.handle(
+                    event = call.request.header("X-GitHub-Event"),
+                    delivery = call.request.header("X-GitHub-Delivery"),
+                    signature = call.request.header("X-Hub-Signature-256"),
+                    body = body,
+                )
             when (result) {
-                WebhookResult.BAD_SIGNATURE -> call.respond(HttpStatusCode.Unauthorized, Error("Bad signature"))
-                WebhookResult.ACCEPTED, WebhookResult.DUPLICATE -> call.respond(HttpStatusCode.Accepted, "")
+                WebhookResult.BAD_SIGNATURE ->
+                    call.respond(HttpStatusCode.Unauthorized, Error("Bad signature"))
+                WebhookResult.ACCEPTED,
+                WebhookResult.DUPLICATE -> call.respond(HttpStatusCode.Accepted, "")
             }
         }
 
