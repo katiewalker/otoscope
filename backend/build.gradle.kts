@@ -4,9 +4,12 @@ plugins {
     id("io.ktor.plugin") version "3.6.2"
     id("org.openapi.generator") version "7.28.0"
     id("com.apollographql.apollo") version "4.4.4"
+    id("com.ncorti.ktfmt.gradle") version "0.29.0"
 }
 
 kotlin { jvmToolchain(21) }
+
+ktfmt { kotlinLangStyle() }
 
 application { mainClass.set("otoscope.MainKt") }
 
@@ -25,7 +28,7 @@ openApiGenerate {
         mapOf(
             "serializationLibrary" to "kotlinx_serialization",
             "enumPropertyNaming" to "UPPERCASE",
-        )
+        ),
     )
 }
 
