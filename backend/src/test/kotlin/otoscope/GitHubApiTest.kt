@@ -12,6 +12,7 @@ import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.ChangeListSummary
+import otoscope.api.model.ListChangeListsResponse
 import otoscope.api.model.Person
 import otoscope.api.model.ReasonForShowing
 import kotlin.test.Test
@@ -47,13 +48,12 @@ class GitHubApiTest {
         assertEquals("GitHub GraphQL errors: Something went wrong", e.message)
     }
 
-    @Test fun `Read every page of search results, and keep only the CLs waiting on the user`() = runBlocking<Unit> {
+    @Test fun `Return a page of search results, keeping only the CLs waiting on the user`() = runBlocking<Unit> {
         val samsCl = pullRequest(number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z", additions = 10, deletions = 2, changedFiles = 3)
         val rinsOwnCl = pullRequest(number = 8, title = "Fix a cog", author = sam.copy(username = rin.login), openedAt = "2026-12-02T00:00:00Z")
-        answers += searchPage(found = 2, hasNextPage = true, endCursor = "page2", samsCl)
-        answers += searchPage(found = 2, hasNextPage = false, endCursor = null, rinsOwnCl)
+        answers += searchPage(found = 2, hasNextPage = false, endCursor = null, samsCl, rinsOwnCl)
 
-        val list = github.listChangeLists(rin)
+        val page = github.listChangeLists(rin, page = null)
 
         val samsSummary = ChangeListSummary(
             changeList = ChangeListRef("acme", "widgets", 7),
@@ -63,19 +63,28 @@ class GitHubApiTest {
             lastActivity = Activity(ActivityKind.OPENED, "2026-12-01T00:00:00Z"),
             additions = 10, deletions = 2, changedFiles = 3,
         )
-        assertEquals(listOf(samsSummary), list)
-        assertEquals(2, requests.size)
-        assertTrue("\"after\":\"page2\"" in requests[1], requests[1])
+        assertEquals(ListChangeListsResponse(changeLists = listOf(samsSummary), nextPage = null, searchLimitReached = false), page)
     }
 
-    @Test fun `Fail rather than show part of the list when GitHub finds more CLs than its search returns`() {
+    @Test fun `Pass GitHub's cursor back and forth as the next page`() = runBlocking<Unit> {
+        answers += searchPage(found = 60, hasNextPage = true, endCursor = "cursor-after-50")
+        answers += searchPage(found = 60, hasNextPage = false, endCursor = "cursor-after-60")
+
+        val first = github.listChangeLists(rin, page = null)
+        val second = github.listChangeLists(rin, page = first.nextPage)
+
+        assertEquals("cursor-after-50", first.nextPage)
+        assertTrue("\"after\":\"cursor-after-50\"" in requests[1], requests[1])
+        assertEquals(null, second.nextPage)
+    }
+
+    @Test fun `Flag when GitHub finds more CLs than its search returns`() = runBlocking<Unit> {
         val oneMoreThanSearchReturns = 1001
-        answers += searchPage(found = oneMoreThanSearchReturns, hasNextPage = true, endCursor = "page2")
+        answers += searchPage(found = oneMoreThanSearchReturns, hasNextPage = true, endCursor = "cursor-after-50")
 
-        val e = runCatching { runBlocking { github.listChangeLists(rin) } }.exceptionOrNull()
+        val page = github.listChangeLists(rin, page = null)
 
-        assertIs<IllegalStateException>(e)
-        assertEquals("GitHub found 1001 CLs for ${rin.login}, more than the 1000 its search returns", e.message)
+        assertTrue(page.searchLimitReached)
     }
 
     @Test fun `Fetch the CL's older threads when GitHub sends only the newest 100`() = runBlocking<Unit> {
@@ -90,7 +99,7 @@ class GitHubApiTest {
         answers += """{"data":{"node":{"__typename":"PullRequest","reviewThreads":${newestPage(olderCursor = null,
             thread(id = "rins-thread", startedBy = rin.login, comment(rin.login, reviewedAt), comment(sam.username, samRepliedAt)))}}}}"""
 
-        val list = github.listChangeLists(rin)
+        val list = github.listChangeLists(rin, page = null).changeLists
 
         assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
         assertTrue("\"before\":\"older-threads\"" in requests[1], requests[1])
@@ -108,7 +117,7 @@ class GitHubApiTest {
         answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
         answers += """{"data":{"node":{"__typename":"PullRequestReviewThread","comments":${newestPage(olderCursor = null, comment(sam.username, samRepliedAt))}}}}"""
 
-        val list = github.listChangeLists(rin)
+        val list = github.listChangeLists(rin, page = null).changeLists
 
         assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
         assertTrue("\"id\":\"rins-thread\"" in requests[1] && "\"before\":\"older-comments\"" in requests[1], requests[1])
@@ -126,7 +135,7 @@ class GitHubApiTest {
         answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
         answers += """{"data":{"node":{"__typename":"PullRequest","reviewRequests":${firstPage(nextCursor = null, requested(rin.login))}}}}"""
 
-        val list = github.listChangeLists(rin)
+        val list = github.listChangeLists(rin, page = null).changeLists
 
         assertEquals(Activity(ActivityKind.REVIEW_REQUESTED, askedAgainAt), list.single().lastActivity)
         assertTrue("\"after\":\"more-requests\"" in requests[1], requests[1])
@@ -144,7 +153,7 @@ class GitHubApiTest {
         answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
         answers += """{"data":{"node":{"__typename":"PullRequest","timelineItems":${newestPage(olderCursor = null, requestEvent(rin.login, askedAgainAt))}}}}"""
 
-        val list = github.listChangeLists(rin)
+        val list = github.listChangeLists(rin, page = null).changeLists
 
         assertEquals(Activity(ActivityKind.REVIEW_REQUESTED, askedAgainAt), list.single().lastActivity)
         assertTrue("\"before\":\"older-events\"" in requests[1], requests[1])
