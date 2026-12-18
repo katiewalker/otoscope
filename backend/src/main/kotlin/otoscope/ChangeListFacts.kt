@@ -1,5 +1,6 @@
 package otoscope
 
+import java.time.Instant
 import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListRef
@@ -10,7 +11,6 @@ import otoscope.github.graphql.fragment.GitHubPullRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewCommentFields
 import otoscope.github.graphql.fragment.GitHubReviewRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewRequestedEventFields
-import java.time.Instant
 
 /**
  * What otoscope knows about one CL from the user's side: whether it's waiting on them, and why.
@@ -40,6 +40,7 @@ class ChangeListFacts(
     val authorRepliesAt: List<Instant>,
 ) {
     data class Review(val submittedAt: Instant, val commit: String?)
+
     data class CommitPoint(val id: String, val madeAt: Instant)
 
     /** A review thread: who started it, and all its comments. */
@@ -78,10 +79,19 @@ class ChangeListFacts(
         val since = review.submittedAt
         val pushed = latestCommit != null && latestCommit.id != review.commit
         val candidates = buildList {
-            if (pushed) add(Activity(ActivityKind.PUSHED, maxOf(latestCommit!!.madeAt, openedAt).toString()))
-            authorRepliesAt.filter { it.isAfter(since) }.maxOrNull()?.let { add(Activity(ActivityKind.REPLIED, it.toString())) }
+            if (pushed)
+                add(
+                    Activity(ActivityKind.PUSHED, maxOf(latestCommit!!.madeAt, openedAt).toString())
+                )
+            authorRepliesAt
+                .filter { it.isAfter(since) }
+                .maxOrNull()
+                ?.let { add(Activity(ActivityKind.REPLIED, it.toString())) }
             if (reviewRequested && !pushed) {
-                reviewRequestedAt.filter { it.isAfter(since) }.maxOrNull()?.let { add(Activity(ActivityKind.REVIEW_REQUESTED, it.toString())) }
+                reviewRequestedAt
+                    .filter { it.isAfter(since) }
+                    .maxOrNull()
+                    ?.let { add(Activity(ActivityKind.REVIEW_REQUESTED, it.toString())) }
             }
         }
         if (candidates.isEmpty()) return ReasonForShowing.WAITING_ON_AUTHOR to latestAuthorAction
@@ -90,8 +100,9 @@ class ChangeListFacts(
 
     companion object {
         /**
-         * The facts about pull request [pr] for the user [login]. The lists are passed in whole, because
-         * GitHub sends at most 100 items of each with the pull request; GitHubApi fetches the rest.
+         * The facts about pull request [pr] for the user [login]. The lists are passed in whole,
+         * because GitHub sends at most 100 items of each with the pull request; GitHubApi fetches
+         * the rest.
          */
         fun fromPullRequestFields(
             login: String,
@@ -100,13 +111,22 @@ class ChangeListFacts(
             reviewRequestedEvents: List<GitHubReviewRequestedEventFields>,
             threads: List<Thread>,
         ): ChangeListFacts {
-            val author = pr.author?.let { Person(username = it.login, name = it.onUser?.name, avatarUrl = it.avatarUrl) } ?: GHOST
-            val review = pr.myReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { r ->
-                r.submittedAt?.let { Review(Instant.parse(it), r.commit?.oid) }
-            }
+            val author =
+                pr.author?.let {
+                    Person(username = it.login, name = it.onUser?.name, avatarUrl = it.avatarUrl)
+                } ?: GHOST
+            val review =
+                pr.myReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { r ->
+                    r.submittedAt?.let { Review(Instant.parse(it), r.commit?.oid) }
+                }
             val commit = pr.commits.nodes?.filterNotNull()?.lastOrNull()?.commit
             return ChangeListFacts(
-                ref = ChangeListRef(owner = pr.repository.owner.login, repo = pr.repository.name, changeListNumber = pr.number),
+                ref =
+                    ChangeListRef(
+                        owner = pr.repository.owner.login,
+                        repo = pr.repository.name,
+                        changeListNumber = pr.number,
+                    ),
                 title = pr.title,
                 author = author,
                 openedAt = Instant.parse(pr.createdAt),
@@ -116,19 +136,31 @@ class ChangeListFacts(
                 userIsAuthor = author.username.equals(login, ignoreCase = true),
                 lastReview = review,
                 latestCommit = commit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
-                reviewRequested = reviewRequests.any { it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true) },
-                reviewRequestedAt = reviewRequestedEvents
-                    .filter { it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true) }
-                    .map { Instant.parse(it.createdAt) },
-                authorRepliesAt = threads
-                    .filter { it.startedBy.equals(login, ignoreCase = true) }
-                    .flatMap { it.comments }
-                    .filter { it.author?.login.equals(author.username, ignoreCase = true) }
-                    .map { Instant.parse(it.createdAt) },
+                reviewRequested =
+                    reviewRequests.any {
+                        it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true)
+                    },
+                reviewRequestedAt =
+                    reviewRequestedEvents
+                        .filter {
+                            it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true)
+                        }
+                        .map { Instant.parse(it.createdAt) },
+                authorRepliesAt =
+                    threads
+                        .filter { it.startedBy.equals(login, ignoreCase = true) }
+                        .flatMap { it.comments }
+                        .filter { it.author?.login.equals(author.username, ignoreCase = true) }
+                        .map { Instant.parse(it.createdAt) },
             )
         }
 
         // GitHub shows deleted accounts as "ghost".
-        private val GHOST = Person(username = "ghost", name = null, avatarUrl = "https://avatars.githubusercontent.com/u/10137?v=4")
+        private val GHOST =
+            Person(
+                username = "ghost",
+                name = null,
+                avatarUrl = "https://avatars.githubusercontent.com/u/10137?v=4",
+            )
     }
 }

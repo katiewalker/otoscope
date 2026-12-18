@@ -6,6 +6,7 @@ import com.apollographql.apollo.api.Query
 import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
+import otoscope.api.model.Person
 import otoscope.github.graphql.GitHubMoreReviewCommentsQuery
 import otoscope.github.graphql.GitHubMoreReviewRequestedEventsQuery
 import otoscope.github.graphql.GitHubMoreReviewRequestsQuery
@@ -32,23 +33,28 @@ import otoscope.github.graphql.GitHubPullRequestQuery
  * ```
  */
 class GitHubApi(http: HttpClient) {
-    private val apollo = ApolloClient.Builder()
-        .serverUrl("https://api.github.com/graphql")
-        .httpEngine(KtorHttpEngine(http))
-        .build()
+    private val apollo =
+        ApolloClient.Builder()
+            .serverUrl("https://api.github.com/graphql")
+            .httpEngine(KtorHttpEngine(http))
+            .build()
 
     /** The token's owner: their GitHub user ID, and how to show them. */
     data class Viewer(val id: Long, val person: Person)
 
     suspend fun viewer(accessToken: String): Viewer {
         val viewer = query(accessToken, GitHubViewerQuery()).viewer
-        val id = checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
-        return Viewer(id, Person(username = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl))
+        val id =
+            checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
+        return Viewer(
+            id,
+            Person(username = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl),
+        )
     }
 
     /**
-     * One page of the CLs the user is asked to review or has reviewed: up to 50, most recently updated first.
-     * [resumeToken] is the previous page's, or null for the first page.
+     * One page of the CLs the user is asked to review or has reviewed: up to 50, most recently
+     * updated first. [resumeToken] is the previous page's, or null for the first page.
      */
     data class ChangeListPage(
         val changeLists: List<ChangeListFacts>,
@@ -59,9 +65,22 @@ class GitHubApi(http: HttpClient) {
     )
 
     suspend fun listChangeLists(user: UserTokens, resumeToken: String?): ChangeListPage {
-        val search = query(user.accessToken, GitHubSearchPullRequestsQuery(SEARCH, user.login, Optional.presentIfNotNull(resumeToken))).search
+        val search =
+            query(
+                    user.accessToken,
+                    GitHubSearchPullRequestsQuery(
+                        SEARCH,
+                        user.login,
+                        Optional.presentIfNotNull(resumeToken),
+                    ),
+                )
+                .search
         return ChangeListPage(
-            changeLists = search.nodes.orEmpty().mapNotNull { it?.onPullRequest?.gitHubPullRequestFields }.map { facts(user, it) },
+            changeLists =
+                search.nodes
+                    .orEmpty()
+                    .mapNotNull { it?.onPullRequest?.gitHubPullRequestFields }
+                    .map { facts(user, it) },
             resumeToken = search.pageInfo.endCursor.takeIf { search.pageInfo.hasNextPage },
             searchLimitReached = search.issueCount > SEARCH_LIMIT,
         )
@@ -81,33 +100,101 @@ class GitHubApi(http: HttpClient) {
         val token = user.accessToken
         val gone = { "Pull request ${pr.number} has gone" }
 
-        val requests = pr.reviewRequests.let { list ->
-            allPages(list?.nodes.orEmpty().mapNotNull { it?.gitHubReviewRequestFields }, list?.pageInfo?.run { endCursor.takeIf { hasNextPage } }) { after ->
-                val more = checkNotNull(query(token, GitHubMoreReviewRequestsQuery(pr.id, after)).node?.onPullRequest?.reviewRequests, gone)
-                Page(more.nodes.orEmpty().mapNotNull { it?.gitHubReviewRequestFields }, more.pageInfo.run { endCursor.takeIf { hasNextPage } })
+        val requests =
+            pr.reviewRequests.let { list ->
+                allPages(
+                    list?.nodes.orEmpty().mapNotNull { it?.gitHubReviewRequestFields },
+                    list?.pageInfo?.run { endCursor.takeIf { hasNextPage } },
+                ) { after ->
+                    val more =
+                        checkNotNull(
+                            query(token, GitHubMoreReviewRequestsQuery(pr.id, after))
+                                .node
+                                ?.onPullRequest
+                                ?.reviewRequests,
+                            gone,
+                        )
+                    Page(
+                        more.nodes.orEmpty().mapNotNull { it?.gitHubReviewRequestFields },
+                        more.pageInfo.run { endCursor.takeIf { hasNextPage } },
+                    )
+                }
             }
-        }
-        val events = pr.reviewRequestedEvents.let { list ->
-            allPages(list.nodes.orEmpty().mapNotNull { it?.onReviewRequestedEvent?.gitHubReviewRequestedEventFields }, list.pageInfo.run { startCursor.takeIf { hasPreviousPage } }) { before ->
-                val more = checkNotNull(query(token, GitHubMoreReviewRequestedEventsQuery(pr.id, before)).node?.onPullRequest?.timelineItems, gone)
-                Page(more.nodes.orEmpty().mapNotNull { it?.onReviewRequestedEvent?.gitHubReviewRequestedEventFields }, more.pageInfo.run { startCursor.takeIf { hasPreviousPage } })
+        val events =
+            pr.reviewRequestedEvents.let { list ->
+                allPages(
+                    list.nodes.orEmpty().mapNotNull {
+                        it?.onReviewRequestedEvent?.gitHubReviewRequestedEventFields
+                    },
+                    list.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
+                ) { before ->
+                    val more =
+                        checkNotNull(
+                            query(token, GitHubMoreReviewRequestedEventsQuery(pr.id, before))
+                                .node
+                                ?.onPullRequest
+                                ?.timelineItems,
+                            gone,
+                        )
+                    Page(
+                        more.nodes.orEmpty().mapNotNull {
+                            it?.onReviewRequestedEvent?.gitHubReviewRequestedEventFields
+                        },
+                        more.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
+                    )
+                }
             }
-        }
-        val threads = pr.reviewThreads.let { list ->
-            allPages(list.nodes.orEmpty().mapNotNull { it?.gitHubReviewThreadFields }, list.pageInfo.run { startCursor.takeIf { hasPreviousPage } }) { before ->
-                val more = checkNotNull(query(token, GitHubMoreReviewThreadsQuery(pr.id, before)).node?.onPullRequest?.reviewThreads, gone)
-                Page(more.nodes.orEmpty().mapNotNull { it?.gitHubReviewThreadFields }, more.pageInfo.run { startCursor.takeIf { hasPreviousPage } })
+        val threads =
+            pr.reviewThreads.let { list ->
+                allPages(
+                    list.nodes.orEmpty().mapNotNull { it?.gitHubReviewThreadFields },
+                    list.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
+                ) { before ->
+                    val more =
+                        checkNotNull(
+                            query(token, GitHubMoreReviewThreadsQuery(pr.id, before))
+                                .node
+                                ?.onPullRequest
+                                ?.reviewThreads,
+                            gone,
+                        )
+                    Page(
+                        more.nodes.orEmpty().mapNotNull { it?.gitHubReviewThreadFields },
+                        more.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
+                    )
+                }
             }
+        val fullThreads = threads.map {
+            ChangeListFacts.Thread(
+                startedBy = it.first.nodes?.firstOrNull()?.author?.login,
+                comments = comments(token, it),
+            )
         }
-        val fullThreads = threads.map { ChangeListFacts.Thread(startedBy = it.first.nodes?.firstOrNull()?.author?.login, comments = comments(token, it)) }
         return ChangeListFacts.fromPullRequestFields(user.login, pr, requests, events, fullThreads)
     }
 
-    private suspend fun comments(token: String, thread: GitHubReviewThreadFields): List<GitHubReviewCommentFields> =
+    private suspend fun comments(
+        token: String,
+        thread: GitHubReviewThreadFields,
+    ): List<GitHubReviewCommentFields> =
         thread.latest.let { list ->
-            allPages(list.nodes.orEmpty().mapNotNull { it?.gitHubReviewCommentFields }, list.pageInfo.run { startCursor.takeIf { hasPreviousPage } }) { before ->
-                val more = checkNotNull(query(token, GitHubMoreReviewCommentsQuery(thread.id, before)).node?.onPullRequestReviewThread?.comments) { "Thread ${thread.id} has gone" }
-                Page(more.nodes.orEmpty().mapNotNull { it?.gitHubReviewCommentFields }, more.pageInfo.run { startCursor.takeIf { hasPreviousPage } })
+            allPages(
+                list.nodes.orEmpty().mapNotNull { it?.gitHubReviewCommentFields },
+                list.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
+            ) { before ->
+                val more =
+                    checkNotNull(
+                        query(token, GitHubMoreReviewCommentsQuery(thread.id, before))
+                            .node
+                            ?.onPullRequestReviewThread
+                            ?.comments
+                    ) {
+                        "Thread ${thread.id} has gone"
+                    }
+                Page(
+                    more.nodes.orEmpty().mapNotNull { it?.gitHubReviewCommentFields },
+                    more.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
+                )
             }
         }
 
@@ -115,7 +202,11 @@ class GitHubApi(http: HttpClient) {
     private class Page<T>(val items: List<T>, val more: String?)
 
     /** [items] plus the rest of the list, fetched page by page from cursor [more]. */
-    private suspend fun <T> allPages(items: List<T>, more: String?, fetch: suspend (cursor: String) -> Page<T>): List<T> {
+    private suspend fun <T> allPages(
+        items: List<T>,
+        more: String?,
+        fetch: suspend (cursor: String) -> Page<T>,
+    ): List<T> {
         val all = items.toMutableList()
         var cursor = more
         while (cursor != null) {
@@ -127,9 +218,11 @@ class GitHubApi(http: HttpClient) {
     }
 
     private suspend fun <D : Query.Data> query(accessToken: String, query: Query<D>): D {
-        val response = apollo.query(query).addHttpHeader("Authorization", "Bearer $accessToken").execute()
+        val response =
+            apollo.query(query).addHttpHeader("Authorization", "Bearer $accessToken").execute()
         response.exception?.let { e ->
-            if (e is ApolloHttpException && e.statusCode == 401) throw NotSignedIn("GitHub rejected the token")
+            if (e is ApolloHttpException && e.statusCode == 401)
+                throw NotSignedIn("GitHub rejected the token")
             throw e
         }
         // A repo or pull request the user can't see comes back as null data plus a NOT_FOUND error; callers turn the null into NotFound.
@@ -140,9 +233,12 @@ class GitHubApi(http: HttpClient) {
     }
 
     private companion object {
-        // ISSUE_ADVANCED is needed: the older ISSUE type returns nothing for this query (found in M0).
-        const val SEARCH = "is:open is:pr (review-requested:@me OR reviewed-by:@me) sort:updated-desc"
-        // GitHub search returns at most 1,000 results: https://docs.github.com/en/graphql/reference/search
+        // ISSUE_ADVANCED is needed: the older ISSUE type returns nothing for this query (found in
+        // M0).
+        const val SEARCH =
+            "is:open is:pr (review-requested:@me OR reviewed-by:@me) sort:updated-desc"
+        // GitHub search returns at most 1,000 results:
+        // https://docs.github.com/en/graphql/reference/search
         const val SEARCH_LIMIT = 1000
     }
 }
