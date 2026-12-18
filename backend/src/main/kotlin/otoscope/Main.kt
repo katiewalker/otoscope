@@ -35,7 +35,9 @@ import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import otoscope.api.model.Error
 import otoscope.api.model.GetViewerResponse
+import otoscope.api.model.ListChangeListsResponse
 import java.security.SecureRandom
+import java.time.Instant
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 
@@ -118,7 +120,15 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
 
         route("/api") {
             read("GetViewer", auth) { GetViewerResponse(viewer = github.viewer(it.accessToken).person) }
-            read("ListChangeLists", auth) { github.listChangeLists(it, page = request.queryParameters["page"]) }
+            read("ListChangeLists", auth) {
+                val page = github.listChangeLists(it, resumeToken = request.queryParameters["resumeToken"])
+                ListChangeListsResponse(
+                    changeLists = page.changeLists.filter { cl -> cl.isWaitingOnUser() }.map { cl -> cl.toSummary() }
+                        .sortedByDescending { cl -> Instant.parse(cl.lastActivity.at) },
+                    resumeToken = page.resumeToken,
+                    searchLimitReached = page.searchLimitReached,
+                )
+            }
         }
 
         // Any other GET gets the web app, which routes in the browser.
