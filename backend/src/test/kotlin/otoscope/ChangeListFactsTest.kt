@@ -141,17 +141,31 @@ class ChangeListFactsTest {
         reviewedAt: Instant? = null,
         requestedAt: List<Instant> = emptyList(),
         replies: List<Instant> = emptyList(),
-    ) = ChangeListFacts(
-        id = ChangeListId("acme", "widgets", 1),
-        title = "Add a gear",
-        author = GitHubUser(login = "sam-author", name = null, avatarUrl = "https://example.com/a.png"),
-        openedAt = openedAt,
-        additions = 10, deletions = 2, changedFiles = 3,
-        userIsAuthor = userIsAuthor,
-        lastReview = reviewedAt?.let { ChangeListFacts.Review(it, if (latestCommitAt <= it) "latest-commit" else "earlier-commit") },
-        latestCommit = ChangeListFacts.CommitPoint("latest-commit", latestCommitAt),
-        reviewRequested = requestedAt.isNotEmpty(),
-        reviewRequestedAt = requestedAt,
-        authorRepliesAt = replies,
-    )
+    ) =
+        ChangeListFacts(
+            id = ChangeListId("acme", "widgets", 1),
+            title = "Add a gear",
+            author =
+                GitHubUser(
+                    login = "sam-author",
+                    name = null,
+                    avatarUrl = "https://example.com/a.png",
+                ),
+            openedAt = openedAt,
+            additions = 10,
+            deletions = 2,
+            changedFiles = 3,
+            userIsAuthor = userIsAuthor,
+            lastReview =
+                reviewedAt?.let {
+                    ChangeListFacts.Review(
+                        it,
+                        if (latestCommitAt <= it) "latest-commit" else "earlier-commit",
+                    )
+                },
+            latestCommit = ChangeListFacts.CommitPoint("latest-commit", latestCommitAt),
+            reviewRequested = requestedAt.isNotEmpty(),
+            reviewRequestedAt = requestedAt,
+            authorRepliesAt = replies,
+        )
 }

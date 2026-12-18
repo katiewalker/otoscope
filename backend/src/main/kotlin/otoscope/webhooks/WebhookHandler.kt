@@ -33,7 +33,8 @@ class WebhookHandler(private val verifier: WebhookVerifier, private val auth: Gi
         }
         val payload = runCatching {
             json.parseToJsonElement(body.decodeToString()).jsonObject
-        }.getOrNull()
+        }
+            .getOrNull()
         val action = payload?.get("action")?.jsonPrimitive?.content
         log.info(
             "Webhook {} event={} action={} {}",

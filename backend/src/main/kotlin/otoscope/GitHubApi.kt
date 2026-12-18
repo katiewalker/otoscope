@@ -6,8 +6,6 @@ import com.apollographql.apollo.api.Query
 import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
-import otoscope.api.model.ChangeListRef
-import otoscope.api.model.Person
 import otoscope.github.graphql.GitHubMoreReviewCommentsQuery
 import otoscope.github.graphql.GitHubMoreReviewRequestedEventsQuery
 import otoscope.github.graphql.GitHubMoreReviewRequestsQuery
@@ -18,7 +16,6 @@ import otoscope.github.graphql.GitHubViewerQuery
 import otoscope.github.graphql.fragment.GitHubPullRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewCommentFields
 import otoscope.github.graphql.fragment.GitHubReviewThreadFields
-import otoscope.github.graphql.GitHubPullRequestQuery
 
 /**
  * GitHub's GraphQL API, called with a user's access token. Nothing is cached, so losing access on
@@ -44,8 +41,12 @@ class GitHubApi(http: HttpClient) {
 
     suspend fun viewer(accessToken: String): Viewer {
         val viewer = query(accessToken, GitHubViewerQuery()).viewer
-        val id = checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
-        return Viewer(id, GitHubUser(login = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl))
+        val id =
+            checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
+        return Viewer(
+            id,
+            GitHubUser(login = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl),
+        )
     }
 
     /**
@@ -86,8 +87,13 @@ class GitHubApi(http: HttpClient) {
     data class ChangeListDetails(val facts: ChangeListFacts, val descriptionHtml: String)
 
     suspend fun getChangeList(user: UserTokens, id: ChangeListId): ChangeListDetails {
-        val pr = query(user.accessToken, GitHubPullRequestQuery(id.owner, id.repo, id.number, user.login))
-            .repository?.pullRequest ?: throw NotFound("No CL ${id.owner}/${id.repo}#${id.number}")
+        val pr =
+            query(
+                    user.accessToken,
+                    GitHubPullRequestQuery(id.owner, id.repo, id.number, user.login),
+                )
+                .repository
+                ?.pullRequest ?: throw NotFound("No CL ${id.owner}/${id.repo}#${id.number}")
         return ChangeListDetails(facts(user, pr.gitHubPullRequestFields), pr.bodyHTML)
     }
 

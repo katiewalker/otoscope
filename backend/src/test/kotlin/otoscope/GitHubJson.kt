@@ -1,6 +1,5 @@
 package otoscope
 
-
 /** GitHub GraphQL answers for tests, built from the values a test cares about. */
 object GitHubJson {
     /** A search page of pull requests, of [found] in all. */

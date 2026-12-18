@@ -10,12 +10,6 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
-import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
-import otoscope.GitHubJson.pullRequest
-import otoscope.GitHubJson.review
-import otoscope.GitHubJson.searchPage
-import otoscope.api.model.ListChangeListsResponse
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.crypto.Mac
@@ -31,7 +25,6 @@ import otoscope.GitHubJson.pullRequest
 import otoscope.GitHubJson.review
 import otoscope.GitHubJson.searchPage
 import otoscope.api.model.ListChangeListsResponse
-import otoscope.api.model.Person
 
 class AppTest {
     @Test
@@ -190,18 +183,58 @@ class AppTest {
         assertNull(tokensOnDisk(dir, userId = 42))
     }
 
-    @Test fun `List the CLs waiting on the user, most recent activity first, with GitHub's cursor and search limit`() {
-        github.user = FakeGitHub.User(id = 42, login = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")
-        val sam = GitHubUser(login = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png")
-        val rin = GitHubUser(login = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")
-        github.searchPage = searchPage(
-            found = 1001, hasNextPage = true, endCursor = "cursor-after-this-page",
-            pullRequest(number = 1, title = "Opened first", author = sam, openedAt = "2026-12-01T00:00:00Z"),
-            pullRequest(number = 2, title = "Opened later", author = sam, openedAt = "2026-12-03T00:00:00Z"),
-            pullRequest(number = 3, title = "Rin's own", author = rin, openedAt = "2026-12-04T00:00:00Z"),
-            pullRequest(number = 4, title = "Reviewed, nothing new", author = sam, openedAt = "2026-12-04T00:00:00Z",
-                myReview = review(at = "2026-12-05T00:00:00Z", onCommit = "first-commit")),
-        )
+    @Test
+    fun `List the CLs waiting on the user, most recent activity first, with GitHub's cursor and search limit`() {
+        github.user =
+            FakeGitHub.User(
+                id = 42,
+                login = "rin-reviewer",
+                name = "Rin Reviewer",
+                avatarUrl = "https://avatars.example/rin.png",
+            )
+        val sam =
+            GitHubUser(
+                login = "sam-author",
+                name = "Sam Ortega",
+                avatarUrl = "https://avatars.example/sam.png",
+            )
+        val rin =
+            GitHubUser(
+                login = "rin-reviewer",
+                name = "Rin Reviewer",
+                avatarUrl = "https://avatars.example/rin.png",
+            )
+        github.searchPage =
+            searchPage(
+                found = 1001,
+                hasNextPage = true,
+                endCursor = "cursor-after-this-page",
+                pullRequest(
+                    number = 1,
+                    title = "Opened first",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                ),
+                pullRequest(
+                    number = 2,
+                    title = "Opened later",
+                    author = sam,
+                    openedAt = "2026-12-03T00:00:00Z",
+                ),
+                pullRequest(
+                    number = 3,
+                    title = "Rin's own",
+                    author = rin,
+                    openedAt = "2026-12-04T00:00:00Z",
+                ),
+                pullRequest(
+                    number = 4,
+                    title = "Reviewed, nothing new",
+                    author = sam,
+                    openedAt = "2026-12-04T00:00:00Z",
+                    myReview = review(at = "2026-12-05T00:00:00Z", onCommit = "first-commit"),
+                ),
+            )
 
         var page: ListChangeListsResponse? = null
         testApplication {

@@ -115,13 +115,22 @@ class ChangeListFacts(
             reviewRequestedEvents: List<GitHubReviewRequestedEventFields>,
             threads: List<Thread>,
         ): ChangeListFacts {
-            val author = pr.author?.let { GitHubUser(login = it.login, name = it.onUser?.name, avatarUrl = it.avatarUrl) } ?: GHOST
-            val review = pr.myReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { r ->
-                r.submittedAt?.let { Review(Instant.parse(it), r.commit?.oid) }
-            }
+            val author =
+                pr.author?.let {
+                    GitHubUser(login = it.login, name = it.onUser?.name, avatarUrl = it.avatarUrl)
+                } ?: GHOST
+            val review =
+                pr.myReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { r ->
+                    r.submittedAt?.let { Review(Instant.parse(it), r.commit?.oid) }
+                }
             val commit = pr.commits.nodes?.filterNotNull()?.lastOrNull()?.commit
             return ChangeListFacts(
-                id = ChangeListId(owner = pr.repository.owner.login, repo = pr.repository.name, number = pr.number),
+                id =
+                    ChangeListId(
+                        owner = pr.repository.owner.login,
+                        repo = pr.repository.name,
+                        number = pr.number,
+                    ),
                 title = pr.title,
                 author = author,
                 openedAt = Instant.parse(pr.createdAt),
@@ -131,19 +140,31 @@ class ChangeListFacts(
                 userIsAuthor = author.login.equals(login, ignoreCase = true),
                 lastReview = review,
                 latestCommit = commit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
-                reviewRequested = reviewRequests.any { it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true) },
-                reviewRequestedAt = reviewRequestedEvents
-                    .filter { it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true) }
-                    .map { Instant.parse(it.createdAt) },
-                authorRepliesAt = threads
-                    .filter { it.startedBy.equals(login, ignoreCase = true) }
-                    .flatMap { it.comments }
-                    .filter { it.author?.login.equals(author.login, ignoreCase = true) }
-                    .map { Instant.parse(it.createdAt) },
+                reviewRequested =
+                    reviewRequests.any {
+                        it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true)
+                    },
+                reviewRequestedAt =
+                    reviewRequestedEvents
+                        .filter {
+                            it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true)
+                        }
+                        .map { Instant.parse(it.createdAt) },
+                authorRepliesAt =
+                    threads
+                        .filter { it.startedBy.equals(login, ignoreCase = true) }
+                        .flatMap { it.comments }
+                        .filter { it.author?.login.equals(author.login, ignoreCase = true) }
+                        .map { Instant.parse(it.createdAt) },
             )
         }
 
         // GitHub shows deleted accounts as "ghost".
-        private val GHOST = GitHubUser(login = "ghost", name = null, avatarUrl = "https://avatars.githubusercontent.com/u/10137?v=4")
+        private val GHOST =
+            GitHubUser(
+                login = "ghost",
+                name = null,
+                avatarUrl = "https://avatars.githubusercontent.com/u/10137?v=4",
+            )
     }
 }

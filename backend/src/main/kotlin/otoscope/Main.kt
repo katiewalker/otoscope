@@ -166,7 +166,9 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
         }
 
         route("/api") {
-            read("GetViewer", auth) { GetViewerResponse(viewer = github.viewer(it.accessToken).user.toPerson()) }
+            read("GetViewer", auth) {
+                GetViewerResponse(viewer = github.viewer(it.accessToken).user.toPerson())
+            }
             read("ListChangeLists", auth) {
                 val page =
                     github.listChangeLists(it, resumeToken = request.queryParameters["resumeToken"])
@@ -182,9 +184,17 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             }
             read("GetChangeList", auth) {
                 val query = request.queryParameters
-                val id = ChangeListId(query.getOrFail("owner"), query.getOrFail("repo"), query.getOrFail<Int>("changeListNumber"))
+                val id =
+                    ChangeListId(
+                        query.getOrFail("owner"),
+                        query.getOrFail("repo"),
+                        query.getOrFail<Int>("changeListNumber"),
+                    )
                 val cl = github.getChangeList(it, id)
-                GetChangeListResponse(summary = cl.facts.toSummary(), descriptionHtml = cl.descriptionHtml)
+                GetChangeListResponse(
+                    summary = cl.facts.toSummary(),
+                    descriptionHtml = cl.descriptionHtml,
+                )
             }
         }
 
