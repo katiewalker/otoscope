@@ -4,6 +4,7 @@ plugins {
     id("io.ktor.plugin") version "3.6.2"
     id("org.openapi.generator") version "7.28.0"
     id("com.apollographql.apollo") version "4.4.4"
+    id("dev.detekt") version "2.0.0-alpha.8"
 }
 
 kotlin { jvmToolchain(21) }
@@ -64,3 +65,22 @@ dependencies {
 }
 
 tasks.test { useJUnitPlatform() }
+
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+}
+
+// The tasks with type resolution check every source set dir, which includes the OpenAPI and Apollo
+// output.
+val buildOutput = layout.buildDirectory.get().asFile
+tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
+    exclude { it.file.startsWith(buildOutput) }
+}
+tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach {
+    exclude { it.file.startsWith(buildOutput) }
+}
+
+// check runs the tasks with type resolution, which find more, in place of the plain detekt task.
+tasks.named("detekt") { enabled = false }
+tasks.check { dependsOn("detektMain", "detektTest") }
