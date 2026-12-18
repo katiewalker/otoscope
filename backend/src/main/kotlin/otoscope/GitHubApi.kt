@@ -5,6 +5,7 @@ import com.apollographql.apollo.api.Query
 import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
+import io.ktor.http.HttpStatusCode
 import otoscope.api.model.Person
 import otoscope.github.graphql.ViewerQuery
 
@@ -41,12 +42,15 @@ class GitHubApi(http: HttpClient) {
         val response =
             apollo.query(query).addHttpHeader("Authorization", "Bearer $accessToken").execute()
         response.exception?.let { e ->
-            if (e is ApolloHttpException && e.statusCode == 401)
+            if (e is ApolloHttpException && e.statusCode == HttpStatusCode.Unauthorized.value)
                 throw NotSignedIn("GitHub rejected the token")
             throw e
         }
-        if (!response.errors.isNullOrEmpty())
-            error("GitHub GraphQL errors: ${response.errors!!.joinToString { it.message }}")
+        response.errors
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { errors ->
+                error("GitHub GraphQL errors: ${errors.joinToString { it.message }}")
+            }
         return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
     }
 }

@@ -32,13 +32,16 @@ data class Config(
         get() = "$publicUrl/auth/callback"
 
     companion object {
+        private const val KEY_SIZE_BYTES = 32
+
         fun fromEnv(env: Map<String, String> = System.getenv()): Config {
             fun need(name: String) =
                 env[name]?.takeIf { it.isNotBlank() } ?: error("Missing environment variable $name")
             fun key(name: String) =
                 Base64.getDecoder().decode(need(name)).also {
-                    require(it.size == 32) {
-                        "$name must be 32 bytes, base64-encoded (openssl rand -base64 32)"
+                    require(it.size == KEY_SIZE_BYTES) {
+                        "$name must be $KEY_SIZE_BYTES bytes, base64-encoded " +
+                            "(openssl rand -base64 $KEY_SIZE_BYTES)"
                     }
                 }
             return Config(

@@ -1,0 +1,9 @@
+style:
+  MaxLineLength:
+    # ktfmt's kotlinlang style wraps code and comments at 100, so this flags only code it can't
+    # wrap. Long URLs in comments and long test names are fine.
+    maxLineLength: 100
+    excludeCommentStatements: true
+    excludes: ['**/test/**']
+  ReturnCount:
+    excludeGuardClauses: true

@@ -21,6 +21,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
@@ -36,7 +37,6 @@ import io.ktor.utils.io.toByteArray
 import java.security.SecureRandom
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import otoscope.api.model.Error
@@ -44,9 +44,6 @@ import otoscope.api.model.GetViewerResponse
 import otoscope.webhooks.WebhookHandler
 import otoscope.webhooks.WebhookResult
 import otoscope.webhooks.WebhookVerifier
-
-/** Short-lived cookie holding the OAuth state between /auth/login and /auth/callback. */
-@Serializable data class SignInState(val state: String, val returnTo: String)
 
 fun main() {
     val config = Config.fromEnv()
@@ -61,7 +58,6 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
     val github = GitHubApi(http)
     val auth = GitHubAuth(config, store, http, github)
     val webhooks = WebhookHandler(WebhookVerifier(config.webhookSecret), auth)
-    val random = SecureRandom()
 
     install(CallLogging) { filter { !it.request.path().startsWith("/assets/") } }
     install(ContentNegotiation) {
@@ -72,6 +68,39 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             },
         )
     }
+    installSessions(config)
+    install(StatusPages) {
+        exception<NotSignedIn> { call, e ->
+            call.sessions.clear<SignIn>()
+            call.respond(HttpStatusCode.Unauthorized, Error(e.message ?: "Not signed in"))
+        }
+        exception<Throwable> { call, e ->
+            log.error("Request failed: ${call.request.path()}", e)
+            call.respond(HttpStatusCode.InternalServerError, Error("Something went wrong"))
+        }
+    }
+
+    routing {
+        get("/healthz") { call.respondText("ok") }
+        route("/auth") { signInRoutes(auth) }
+        post("/webhook/github") { receiveWebhook(webhooks) }
+        route("/api") {
+            read("GetViewer", auth) {
+                GetViewerResponse(viewer = github.viewer(it.accessToken).person)
+            }
+        }
+
+        // Any other GET gets the web app, which routes in the browser.
+        config.webDir?.let { dir ->
+            singlePageApplication {
+                filesPath = dir.toString()
+                defaultPage = "index.html"
+            }
+        }
+    }
+}
+
+private fun Application.installSessions(config: Config) {
     install(Sessions) {
         cookie<SignIn>("otoscope_session") {
             cookie.httpOnly = true
@@ -90,82 +119,55 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             transform(SessionTransportTransformerMessageAuthentication(config.sessionKey))
         }
     }
-    install(StatusPages) {
-        exception<NotSignedIn> { call, e ->
-            call.sessions.clear<SignIn>()
-            call.respond(HttpStatusCode.Unauthorized, Error(e.message ?: "Not signed in"))
-        }
-        exception<Throwable> { call, e ->
-            log.error("Request failed: ${call.request.path()}", e)
-            call.respond(HttpStatusCode.InternalServerError, Error("Something went wrong"))
-        }
+}
+
+private fun Route.signInRoutes(auth: GitHubAuth) {
+    val random = SecureRandom()
+    get("/login") {
+        val state = ByteArray(24).also(random::nextBytes).toHex()
+        val returnTo =
+            call.request.queryParameters["returnTo"]?.takeIf {
+                it.startsWith("/") && !it.startsWith("//")
+            } ?: "/"
+        call.sessions.set(SignInState(state, returnTo))
+        call.respondRedirect(auth.authorizeUrl(state))
     }
-
-    routing {
-        get("/healthz") { call.respondText("ok") }
-
-        route("/auth") {
-            get("/login") {
-                val state = ByteArray(24).also(random::nextBytes).toHex()
-                val returnTo =
-                    call.request.queryParameters["returnTo"]?.takeIf {
-                        it.startsWith("/") && !it.startsWith("//")
-                    } ?: "/"
-                call.sessions.set(SignInState(state, returnTo))
-                call.respondRedirect(auth.authorizeUrl(state))
-            }
-            get("/callback") {
-                val expected = call.sessions.get<SignInState>()
-                call.sessions.clear<SignInState>()
-                val code = call.request.queryParameters["code"]
-                val state = call.request.queryParameters["state"]
-                if (expected == null || code == null || state != expected.state) {
-                    call.respondText(
-                        "Sign-in failed. Go back to otoscope and try again.",
-                        status = HttpStatusCode.BadRequest,
-                    )
-                    return@get
-                }
-                call.sessions.set(auth.completeSignIn(code))
-                call.respondRedirect(expected.returnTo)
-            }
-            post("/logout") {
-                // Signs out this browser only. The tokens stay, so other browsers stay signed in.
-                call.sessions.clear<SignIn>()
-                call.respond(HttpStatusCode.NoContent)
-            }
+    get("/callback") {
+        val expected = call.sessions.get<SignInState>()
+        call.sessions.clear<SignInState>()
+        val code = call.request.queryParameters["code"]
+        val state = call.request.queryParameters["state"]
+        if (expected == null || code == null || state != expected.state) {
+            call.respondText(
+                "Sign-in failed. Go back to otoscope and try again.",
+                status = HttpStatusCode.BadRequest,
+            )
+            return@get
         }
+        call.sessions.set(auth.completeSignIn(code))
+        call.respondRedirect(expected.returnTo)
+    }
+    post("/logout") {
+        // Signs out this browser only. The tokens stay, so other browsers stay signed in.
+        call.sessions.clear<SignIn>()
+        call.respond(HttpStatusCode.NoContent)
+    }
+}
 
-        post("/webhook/github") {
-            val body = call.receiveChannel().toByteArray()
-            val result =
-                webhooks.handle(
-                    event = call.request.header("X-GitHub-Event"),
-                    delivery = call.request.header("X-GitHub-Delivery"),
-                    signature = call.request.header("X-Hub-Signature-256"),
-                    body = body,
-                )
-            when (result) {
-                WebhookResult.BAD_SIGNATURE ->
-                    call.respond(HttpStatusCode.Unauthorized, Error("Bad signature"))
-                WebhookResult.ACCEPTED,
-                WebhookResult.DUPLICATE -> call.respond(HttpStatusCode.Accepted, "")
-            }
-        }
-
-        route("/api") {
-            read("GetViewer", auth) {
-                GetViewerResponse(viewer = github.viewer(it.accessToken).person)
-            }
-        }
-
-        // Any other GET gets the web app, which routes in the browser.
-        config.webDir?.let { dir ->
-            singlePageApplication {
-                filesPath = dir.toString()
-                defaultPage = "index.html"
-            }
-        }
+private suspend fun RoutingContext.receiveWebhook(webhooks: WebhookHandler) {
+    val body = call.receiveChannel().toByteArray()
+    val result =
+        webhooks.handle(
+            event = call.request.header("X-GitHub-Event"),
+            delivery = call.request.header("X-GitHub-Delivery"),
+            signature = call.request.header("X-Hub-Signature-256"),
+            body = body,
+        )
+    when (result) {
+        WebhookResult.BAD_SIGNATURE ->
+            call.respond(HttpStatusCode.Unauthorized, Error("Bad signature"))
+        WebhookResult.ACCEPTED,
+        WebhookResult.DUPLICATE -> call.respond(HttpStatusCode.Accepted, "")
     }
 }
 
