@@ -1,4 +1,4 @@
-package otoscope
+package otoscope.types
 
 import java.time.Instant
 import otoscope.api.model.Activity
@@ -9,14 +9,13 @@ import otoscope.api.model.Person
 import otoscope.api.model.ReasonForShowing
 import otoscope.github.graphql.fragment.GitHubPullRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewCommentFields
-import otoscope.github.graphql.fragment.GitHubReviewRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewRequestedEventFields
 
 /**
  * What otoscope knows about one CL from the user's side: whether it's waiting on them, and why.
  *
  * ```
- * val facts = ChangeListFacts.fromPullRequestFields(login, pr, reviewRequests, reviewRequestedEvents, threads)
+ * val facts = ChangeListFacts.fromPullRequestFields(login, pr, reviewRequested, reviewRequestedEvents, threads)
  * if (facts.isWaitingOnUser()) show(facts.toSummary())
  * ```
  */
@@ -106,14 +105,14 @@ class ChangeListFacts(
 
     companion object {
         /**
-         * The facts about pull request [pr] for the user [login]. The lists are passed in whole,
-         * because GitHub sends at most 100 items of each with the pull request; GitHubApi fetches
-         * the rest.
+         * The facts about pull request [pr] for the user [login], who [reviewRequested] says is
+         * currently asked to review it. The lists are passed in whole, because GitHub sends at most
+         * 100 items of each with the pull request; GitHubApi fetches the rest.
          */
         fun fromPullRequestFields(
             login: String,
             pr: GitHubPullRequestFields,
-            reviewRequests: List<GitHubReviewRequestFields>,
+            reviewRequested: Boolean,
             reviewRequestedEvents: List<GitHubReviewRequestedEventFields>,
             threads: List<Thread>,
         ): ChangeListFacts {
@@ -142,10 +141,7 @@ class ChangeListFacts(
                 userIsAuthor = author.username.equals(login, ignoreCase = true),
                 lastReview = review,
                 latestCommit = commit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
-                reviewRequested =
-                    reviewRequests.any {
-                        it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true)
-                    },
+                reviewRequested = reviewRequested,
                 reviewRequestedAt =
                     reviewRequestedEvents
                         .filter {

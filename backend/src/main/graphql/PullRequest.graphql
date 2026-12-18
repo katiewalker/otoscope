@@ -1,4 +1,4 @@
-# A pull request, with the reviews, review requests and review threads that show whether it's
+# A pull request, with the reviews, review request events and review threads that show whether it's
 # waiting on the viewer. $login is the viewer's login.
 # GitHub needs a limit of 1 to 100 on every connection and allows 500,000 nodes a call, so connections
 # ask for 100 (a thread's comments for 50, so a search page of 50 pull requests stays under the cap),
@@ -18,10 +18,6 @@ fragment GitHubPullRequestFields on PullRequest {
     nodes { submittedAt commit { oid } }
   }
   commits(last: 1) { nodes { commit { oid committedDate } } }
-  reviewRequests(first: 100) {
-    pageInfo { hasNextPage endCursor }
-    nodes { ...GitHubReviewRequestFields }
-  }
   reviewRequestedEvents: timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) {
     pageInfo { hasPreviousPage startCursor }
     nodes { ... on ReviewRequestedEvent { ...GitHubReviewRequestedEventFields } }
@@ -30,10 +26,6 @@ fragment GitHubPullRequestFields on PullRequest {
     pageInfo { hasPreviousPage startCursor }
     nodes { ...GitHubReviewThreadFields }
   }
-}
-
-fragment GitHubReviewRequestFields on ReviewRequest {
-  requestedReviewer { __typename ... on User { login } }
 }
 
 fragment GitHubReviewRequestedEventFields on ReviewRequestedEvent {
@@ -64,14 +56,23 @@ query GitHubSearchPullRequests($query: String!, $login: String!, $after: String)
   }
 }
 
-# One pull request, with its description.
+# One pull request, with its description and review requests. (The list finds whether the viewer
+# is asked to review a CL from which search found it, so only this query reads review requests.)
 query GitHubPullRequest($owner: String!, $repo: String!, $number: Int!, $login: String!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
       ...GitHubPullRequestFields
       bodyHTML
+      reviewRequests(first: 100) {
+        pageInfo { hasNextPage endCursor }
+        nodes { ...GitHubReviewRequestFields }
+      }
     }
   }
+}
+
+fragment GitHubReviewRequestFields on ReviewRequest {
+  requestedReviewer { __typename ... on User { login } }
 }
 
 query GitHubMoreReviewRequests($id: ID!, $after: String!) {
