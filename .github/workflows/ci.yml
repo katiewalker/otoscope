@@ -13,7 +13,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         # Let PR runs save downloads too, so re-runs don't fetch everything from Maven Central again.
         with: { cache-read-only: false }
-      - run: ./gradlew :backend:ktfmtCheck :backend:test
+      - run: ./gradlew :backend:check
   web:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: web } }
