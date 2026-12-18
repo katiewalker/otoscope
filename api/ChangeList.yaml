@@ -27,7 +27,7 @@ schemas:
       NOT_REVIEWED_YET: the user hasn't submitted a review on it.
       BACK_FOR_ANOTHER_ROUND: reviewed, and the author has since pushed, replied or asked again.
       WAITING_ON_AUTHOR: reviewed, and nothing new since. Never in ListChangeLists; GetChangeList
-      returns it for a CL opened by its address (proposed, not yet in the design doc).
+      returns it for a CL opened by its address.
     enum: [NOT_REVIEWED_YET, BACK_FOR_ANOTHER_ROUND, WAITING_ON_AUTHOR]
   Activity:
     type: object
