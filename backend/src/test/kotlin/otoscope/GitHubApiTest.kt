@@ -139,12 +139,11 @@ class GitHubApiTest {
         answers +=
             """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/secret'."}]}"""
 
-        val error = runCatching {
+        val result = runCatching {
             runBlocking { github.getChangeList(rin, ChangeListRef("acme", "secret", 7)) }
         }
-            .exceptionOrNull()
 
-        assertIs<NotFound>(error)
+        assertIs<NotFound>(result.exceptionOrNull())
     }
 
     @Test
