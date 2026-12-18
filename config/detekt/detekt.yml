@@ -1,10 +1,3 @@
-complexity:
-  # Tests set up every value they check, and test-data builders take named arguments.
-  LongMethod:
-    excludes: ['**/test/**']
-  LongParameterList:
-    excludes: ['**/test/**']
-
 style:
   MaxLineLength:
     # ktfmt's kotlinlang style wraps code and comments at 100, so this flags only code it can't
@@ -12,5 +5,3 @@ style:
     maxLineLength: 100
     excludeCommentStatements: true
     excludes: ['**/test/**']
-  ReturnCount:
-    excludeGuardClauses: true
