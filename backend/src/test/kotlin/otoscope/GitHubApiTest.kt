@@ -321,8 +321,8 @@ class GitHubApiTest {
                         status,
                         headersOf(HttpHeaders.ContentType, "application/json"),
                     )
-                }
-            )
+                },
+            ),
         )
 
     private val rin =
