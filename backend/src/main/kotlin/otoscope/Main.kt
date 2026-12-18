@@ -38,7 +38,6 @@ import org.slf4j.LoggerFactory
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Error
 import otoscope.api.model.GetViewerResponse
-import otoscope.api.model.ListChangeListsResponse
 import java.security.SecureRandom
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
@@ -127,7 +126,7 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
 
         route("/api") {
             read("GetViewer", auth) { GetViewerResponse(viewer = github.viewer(it.accessToken).person) }
-            read("ListChangeLists", auth) { ListChangeListsResponse(changeLists = github.listChangeLists(it)) }
+            read("ListChangeLists", auth) { github.listChangeLists(it, page = request.queryParameters["page"]) }
             read("GetChangeList", auth) {
                 val query = request.queryParameters
                 github.getChangeList(it, ChangeListRef(query.getOrFail("owner"), query.getOrFail("repo"), query.getOrFail<Int>("changeListNumber")))

@@ -1,6 +1,7 @@
 # The fields otoscope needs from a pull request to build a ChangeListSummary.
-# GitHub needs a limit of 1 to 100 on every list, so each list asks for 100 and
-# GitHubApi fetches the rest with the More* queries below when there are more.
+# GitHub needs a limit of 1 to 100 on every list and allows 500,000 nodes a call, so lists ask for 100
+# (a thread's comments for 50, so a search page of 50 CLs stays under the cap), and GitHubApi fetches
+# the rest with the More* queries below when there are more.
 # https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#node-limit
 fragment ChangeListFields on PullRequest {
   id
@@ -42,7 +43,7 @@ fragment RequestEventFields on ReviewRequestedEvent {
 fragment ThreadFields on PullRequestReviewThread {
   id
   first: comments(first: 1) { nodes { author { login } } }
-  latest: comments(last: 100) {
+  latest: comments(last: 50) {
     pageInfo { hasPreviousPage startCursor }
     nodes { ...ThreadCommentFields }
   }
@@ -53,9 +54,9 @@ fragment ThreadCommentFields on PullRequestReviewComment {
   createdAt
 }
 
-# ListChangeLists: every open CL the user is asked to review or has reviewed.
+# ListChangeLists: a page of the open CLs the user is asked to review or has reviewed.
 query SearchChangeLists($query: String!, $login: String!, $after: String) {
-  search(query: $query, type: ISSUE_ADVANCED, first: 25, after: $after) {
+  search(query: $query, type: ISSUE_ADVANCED, first: 50, after: $after) {
     issueCount
     pageInfo { hasNextPage endCursor }
     nodes { ... on PullRequest { ...ChangeListFields } }
