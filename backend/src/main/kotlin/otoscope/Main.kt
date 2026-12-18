@@ -30,24 +30,24 @@ import io.ktor.server.sessions.cookie
 import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
 import io.ktor.server.sessions.set
+import java.security.SecureRandom
+import java.time.Instant
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import otoscope.api.model.Error
 import otoscope.api.model.GetViewerResponse
 import otoscope.api.model.ListChangeListsResponse
-import java.security.SecureRandom
-import java.time.Instant
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.minutes
 
 /** Short-lived cookie holding the OAuth state between /auth/login and /auth/callback. */
-@Serializable
-data class SignInState(val state: String, val returnTo: String)
+@Serializable data class SignInState(val state: String, val returnTo: String)
 
 fun main() {
     val config = Config.fromEnv()
-    embeddedServer(Netty, port = config.port, host = "0.0.0.0") { otoscope(config) }.start(wait = true)
+    embeddedServer(Netty, port = config.port, host = "0.0.0.0") { otoscope(config) }
+        .start(wait = true)
 }
 
 /** The whole backend: sign-in, the API and the web app's files. */
@@ -59,7 +59,14 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
     val random = SecureRandom()
 
     install(CallLogging) { filter { !it.request.path().startsWith("/assets/") } }
-    install(ContentNegotiation) { json(Json { explicitNulls = false; ignoreUnknownKeys = true }) }
+    install(ContentNegotiation) {
+        json(
+            Json {
+                explicitNulls = false
+                ignoreUnknownKeys = true
+            }
+        )
+    }
     install(Sessions) {
         cookie<SignIn>("otoscope_session") {
             cookie.httpOnly = true
@@ -95,7 +102,10 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
         route("/auth") {
             get("/login") {
                 val state = ByteArray(24).also(random::nextBytes).toHex()
-                val returnTo = call.request.queryParameters["returnTo"]?.takeIf { it.startsWith("/") && !it.startsWith("//") } ?: "/"
+                val returnTo =
+                    call.request.queryParameters["returnTo"]?.takeIf {
+                        it.startsWith("/") && !it.startsWith("//")
+                    } ?: "/"
                 call.sessions.set(SignInState(state, returnTo))
                 call.respondRedirect(auth.authorizeUrl(state))
             }
@@ -105,7 +115,10 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
                 val code = call.request.queryParameters["code"]
                 val state = call.request.queryParameters["state"]
                 if (expected == null || code == null || state != expected.state) {
-                    call.respondText("Sign-in failed. Go back to otoscope and try again.", status = HttpStatusCode.BadRequest)
+                    call.respondText(
+                        "Sign-in failed. Go back to otoscope and try again.",
+                        status = HttpStatusCode.BadRequest,
+                    )
                     return@get
                 }
                 call.sessions.set(auth.completeSignIn(code))
@@ -119,12 +132,18 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
         }
 
         route("/api") {
-            read("GetViewer", auth) { GetViewerResponse(viewer = github.viewer(it.accessToken).person) }
+            read("GetViewer", auth) {
+                GetViewerResponse(viewer = github.viewer(it.accessToken).person)
+            }
             read("ListChangeLists", auth) {
-                val page = github.listChangeLists(it, resumeToken = request.queryParameters["resumeToken"])
+                val page =
+                    github.listChangeLists(it, resumeToken = request.queryParameters["resumeToken"])
                 ListChangeListsResponse(
-                    changeLists = page.changeLists.filter { cl -> cl.isWaitingOnUser() }.map { cl -> cl.toSummary() }
-                        .sortedByDescending { cl -> Instant.parse(cl.lastActivity.at) },
+                    changeLists =
+                        page.changeLists
+                            .filter { cl -> cl.isWaitingOnUser() }
+                            .map { cl -> cl.toSummary() }
+                            .sortedByDescending { cl -> Instant.parse(cl.lastActivity.at) },
                     resumeToken = page.resumeToken,
                     searchLimitReached = page.searchLimitReached,
                 )
@@ -146,10 +165,12 @@ private inline fun <reified T : Any> Route.read(
     name: String,
     auth: GitHubAuth,
     crossinline answer: suspend ApplicationCall.(UserTokens) -> T,
-) = get("/$name") {
-    call.respond(auth.asUser(call.sessions.get<SignIn>()) { call.answer(it) })
-}
+) =
+    get("/$name") {
+        call.respond(auth.asUser(call.sessions.get<SignIn>()) { call.answer(it) })
+    }
 
-fun defaultHttpClient() = HttpClient(CIO) {
-    install(ClientContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
-}
+fun defaultHttpClient() =
+    HttpClient(CIO) {
+        install(ClientContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+    }
