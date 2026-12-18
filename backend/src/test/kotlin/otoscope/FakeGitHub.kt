@@ -15,8 +15,8 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 
 /**
- * A fake GitHub that answers sign-in, token refresh and the viewer query with what the
- * test sets. Pass [http] to the code under test.
+ * A fake GitHub that answers sign-in, token refresh and the viewer query with what the test sets.
+ * Pass [http] to the code under test.
  *
  * ```
  * val github = FakeGitHub()
@@ -26,7 +26,13 @@ import kotlinx.serialization.json.Json
  */
 class FakeGitHub {
     /** Who signs in, and who the viewer query returns. */
-    var user = User(id = 1, login = "someone", name = "Someone", avatarUrl = "https://avatars.example/someone.png")
+    var user =
+        User(
+            id = 1,
+            login = "someone",
+            name = "Someone",
+            avatarUrl = "https://avatars.example/someone.png",
+        )
 
     /** The tokens GitHub gives for a sign-in code. */
     var signInTokens = Tokens(access = "ghu_from_sign_in", refresh = "ghr_from_sign_in")
@@ -38,30 +44,41 @@ class FakeGitHub {
     var refreshes = 0
         private set
 
-    val http = HttpClient(MockEngine { answer(it) }) {
-        install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
-    }
+    val http =
+        HttpClient(MockEngine { answer(it) }) {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        }
 
     data class User(val id: Long, val login: String, val name: String, val avatarUrl: String)
 
     /** Lifetimes are in seconds; GitHub's are 8 hours and about 6 months. */
-    data class Tokens(val access: String, val refresh: String, val accessLifetime: Long = 28800, val refreshLifetime: Long = 15724800)
+    data class Tokens(
+        val access: String,
+        val refresh: String,
+        val accessLifetime: Long = 28800,
+        val refreshLifetime: Long = 15724800,
+    )
 
-    private suspend fun MockRequestHandleScope.answer(req: HttpRequestData) = when (req.url.encodedPath) {
-        "/login/oauth/access_token" ->
-            if ("grant_type=refresh_token" in req.body.toByteArray().decodeToString()) {
-                refreshes++
-                delay(50) // Long enough for parallel callers to pile up behind a refresh.
-                respond(refreshTokens?.json() ?: """{"error":"bad_refresh_token"}""", headers = JSON)
-            } else {
-                respond(signInTokens.json(), headers = JSON)
-            }
-        "/graphql" -> respond(
-            """{"data":{"viewer":{"databaseId":${user.id},"login":"${user.login}","name":"${user.name}","avatarUrl":"${user.avatarUrl}"}}}""",
-            headers = JSON,
-        )
-        else -> respond("", HttpStatusCode.NotFound)
-    }
+    private suspend fun MockRequestHandleScope.answer(req: HttpRequestData) =
+        when (req.url.encodedPath) {
+            "/login/oauth/access_token" ->
+                if ("grant_type=refresh_token" in req.body.toByteArray().decodeToString()) {
+                    refreshes++
+                    delay(50) // Long enough for parallel callers to pile up behind a refresh.
+                    respond(
+                        refreshTokens?.json() ?: """{"error":"bad_refresh_token"}""",
+                        headers = JSON,
+                    )
+                } else {
+                    respond(signInTokens.json(), headers = JSON)
+                }
+            "/graphql" ->
+                respond(
+                    """{"data":{"viewer":{"databaseId":${user.id},"login":"${user.login}","name":"${user.name}","avatarUrl":"${user.avatarUrl}"}}}""",
+                    headers = JSON,
+                )
+            else -> respond("", HttpStatusCode.NotFound)
+        }
 
     private fun Tokens.json() =
         """{"access_token":"$access","expires_in":$accessLifetime,"refresh_token":"$refresh","refresh_token_expires_in":$refreshLifetime}"""

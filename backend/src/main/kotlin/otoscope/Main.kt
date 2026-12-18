@@ -30,17 +30,18 @@ import io.ktor.server.sessions.cookie
 import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
 import io.ktor.server.sessions.set
+import java.security.SecureRandom
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import otoscope.api.model.Error
 import otoscope.api.model.GetViewerResponse
-import java.security.SecureRandom
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.minutes
 
 fun main() {
     val config = Config.fromEnv()
-    embeddedServer(Netty, port = config.port, host = "0.0.0.0") { otoscope(config) }.start(wait = true)
+    embeddedServer(Netty, port = config.port, host = "0.0.0.0") { otoscope(config) }
+        .start(wait = true)
 }
 
 /** The whole backend: sign-in, the API and the web app's files. */
@@ -51,7 +52,14 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
     val auth = GitHubAuth(config, store, http, github)
 
     install(CallLogging) { filter { !it.request.path().startsWith("/assets/") } }
-    install(ContentNegotiation) { json(Json { explicitNulls = false; ignoreUnknownKeys = true }) }
+    install(ContentNegotiation) {
+        json(
+            Json {
+                explicitNulls = false
+                ignoreUnknownKeys = true
+            },
+        )
+    }
     installSessions(config)
     install(StatusPages) {
         exception<NotSignedIn> { call, e ->
@@ -68,7 +76,9 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
         get("/healthz") { call.respondText("ok") }
         route("/auth") { signInRoutes(auth) }
         route("/api") {
-            read("GetViewer", auth) { GetViewerResponse(viewer = github.viewer(it.accessToken).person) }
+            read("GetViewer", auth) {
+                GetViewerResponse(viewer = github.viewer(it.accessToken).person)
+            }
         }
 
         // Any other GET gets the web app, which routes in the browser.
@@ -106,7 +116,10 @@ private fun Route.signInRoutes(auth: GitHubAuth) {
     val random = SecureRandom()
     get("/login") {
         val state = ByteArray(24).also(random::nextBytes).toHex()
-        val returnTo = call.request.queryParameters["returnTo"]?.takeIf { it.startsWith("/") && !it.startsWith("//") } ?: "/"
+        val returnTo =
+            call.request.queryParameters["returnTo"]?.takeIf {
+                it.startsWith("/") && !it.startsWith("//")
+            } ?: "/"
         call.sessions.set(SignInState(state, returnTo))
         call.respondRedirect(auth.authorizeUrl(state))
     }
@@ -116,7 +129,10 @@ private fun Route.signInRoutes(auth: GitHubAuth) {
         val code = call.request.queryParameters["code"]
         val state = call.request.queryParameters["state"]
         if (expected == null || code == null || state != expected.state) {
-            call.respondText("Sign-in failed. Go back to otoscope and try again.", status = HttpStatusCode.BadRequest)
+            call.respondText(
+                "Sign-in failed. Go back to otoscope and try again.",
+                status = HttpStatusCode.BadRequest,
+            )
             return@get
         }
         call.sessions.set(auth.completeSignIn(code))
@@ -134,10 +150,12 @@ private inline fun <reified T : Any> Route.read(
     name: String,
     auth: GitHubAuth,
     crossinline answer: suspend ApplicationCall.(UserTokens) -> T,
-) = get("/$name") {
-    call.respond(auth.asUser(call.sessions.get<SignIn>()) { call.answer(it) })
-}
+) =
+    get("/$name") {
+        call.respond(auth.asUser(call.sessions.get<SignIn>()) { call.answer(it) })
+    }
 
-fun defaultHttpClient() = HttpClient(CIO) {
-    install(ClientContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
-}
+fun defaultHttpClient() =
+    HttpClient(CIO) {
+        install(ClientContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+    }
