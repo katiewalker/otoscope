@@ -1,4 +1,4 @@
-package otoscope
+package otoscope.types
 
 import java.time.Instant
 import kotlin.test.Test

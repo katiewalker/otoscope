@@ -46,6 +46,7 @@ import otoscope.api.model.Error
 import otoscope.api.model.GetChangeListResponse
 import otoscope.api.model.GetViewerResponse
 import otoscope.api.model.ListChangeListsResponse
+import otoscope.types.ChangeListId
 import otoscope.webhooks.WebhookHandler
 import otoscope.webhooks.WebhookResult
 import otoscope.webhooks.WebhookVerifier

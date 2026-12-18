@@ -25,6 +25,7 @@ import otoscope.GitHubJson.pullRequest
 import otoscope.GitHubJson.review
 import otoscope.GitHubJson.searchPage
 import otoscope.api.model.ListChangeListsResponse
+import otoscope.types.GitHubUser
 
 class AppTest {
     @Test
@@ -241,14 +242,14 @@ class AppTest {
             application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
             val cookie = signIn()
             val r =
-                client.get("/api/ListChangeLists?resumeToken=cursor-from-the-last-page") {
+                client.get("/api/ListChangeLists?resumeToken=REQUESTED:cursor-from-the-last-page") {
                     header(HttpHeaders.Cookie, cookie)
                 }
             page = Json.decodeFromString<ListChangeListsResponse>(r.bodyAsText())
         }
 
         assertEquals(listOf(2, 1), page?.changeLists?.map { it.changeList.changeListNumber })
-        assertEquals("cursor-after-this-page", page?.resumeToken)
+        assertEquals("REQUESTED:cursor-after-this-page", page?.resumeToken)
         assertEquals(true, page?.searchLimitReached)
         assertTrue(
             github.graphqlRequests.any { "\"after\":\"cursor-from-the-last-page\"" in it },

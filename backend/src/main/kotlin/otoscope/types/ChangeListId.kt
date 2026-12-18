@@ -1,4 +1,4 @@
-package otoscope
+package otoscope.types
 
 import otoscope.api.model.ChangeListRef
 

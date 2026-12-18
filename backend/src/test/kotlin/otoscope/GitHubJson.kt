@@ -1,5 +1,7 @@
 package otoscope
 
+import otoscope.types.GitHubUser
+
 /** GitHub GraphQL answers for tests, built from the values a test cares about. */
 object GitHubJson {
     /** A search page of pull requests, of [found] in all. */
@@ -8,7 +10,7 @@ object GitHubJson {
 
     /**
      * A pull request in acme/widgets with one commit ("first-commit") from before it was opened. By
-     * default the user hasn't reviewed it, and it has no review requests or threads.
+     * default the user hasn't reviewed it, and it has no review request events or threads.
      */
     fun pullRequest(
         number: Int,
@@ -19,7 +21,6 @@ object GitHubJson {
         deletions: Int = 1,
         changedFiles: Int = 1,
         myReview: String? = null,
-        reviewRequests: String = firstPage(nextCursor = null),
         reviewRequestedEvents: String = newestPage(olderCursor = null),
         reviewThreads: String = newestPage(olderCursor = null),
     ) =
@@ -30,7 +31,6 @@ object GitHubJson {
          "author":{"__typename":"User","login":"${author.login}","avatarUrl":"${author.avatarUrl}","name":"${author.name}"},
          "myReviews":{"nodes":[${myReview.orEmpty()}]},
          "commits":{"nodes":[{"commit":{"oid":"first-commit","committedDate":"2026-11-30T00:00:00Z"}}]},
-         "reviewRequests":$reviewRequests,
          "reviewRequestedEvents":$reviewRequestedEvents,
          "reviewThreads":$reviewThreads}
     """
@@ -38,7 +38,7 @@ object GitHubJson {
     fun review(at: String, onCommit: String) =
         """{"submittedAt":"$at","commit":{"oid":"$onCommit"}}"""
 
-    /** A page of a list read from the start, as reviewRequests is. */
+    /** A page of a list read from the start, as review requests are. */
     fun firstPage(nextCursor: String?, vararg nodes: String) =
         """{"pageInfo":{"hasNextPage":${nextCursor != null},"endCursor":${nextCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}"""
 
