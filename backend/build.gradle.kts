@@ -21,12 +21,20 @@ openApiGenerate {
     packageName.set("otoscope.api")
     modelPackage.set("otoscope.api.model")
     globalProperties.set(mapOf("models" to "", "modelDocs" to "false"))
-    configOptions.set(mapOf("serializationLibrary" to "kotlinx_serialization", "enumPropertyNaming" to "UPPERCASE"))
+    configOptions.set(
+        mapOf(
+            "serializationLibrary" to "kotlinx_serialization",
+            "enumPropertyNaming" to "UPPERCASE",
+        )
+    )
 }
 
 sourceSets.main { kotlin.srcDir(apiModels.map { it.dir("src/main/kotlin") }) }
+
 tasks.compileKotlin { dependsOn(tasks.openApiGenerate) }
-// The spec is split across api/*.yaml, so regenerate when any of them changes, not just otoscope.yaml.
+
+// The spec is split across api/*.yaml, so regenerate when any of them changes, not just
+// otoscope.yaml.
 tasks.openApiGenerate { inputs.dir(rootProject.file("api")) }
 
 apollo {
@@ -37,7 +45,8 @@ apollo {
         mapScalar("HTML", "kotlin.String")
         mapScalar("GitObjectID", "kotlin.String")
         // Refresh GitHub's schema with:
-        //   GITHUB_TOKEN=$(gh auth token) ./gradlew :backend:downloadGithubApolloSchemaFromIntrospection
+        //   GITHUB_TOKEN=$(gh auth token) ./gradlew
+        // :backend:downloadGithubApolloSchemaFromIntrospection
         introspection {
             endpointUrl.set("https://api.github.com/graphql")
             schemaFile.set(file("src/main/graphql/schema.graphqls"))
