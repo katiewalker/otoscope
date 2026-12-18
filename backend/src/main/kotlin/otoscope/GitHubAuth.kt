@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -29,7 +30,7 @@ class GitHubAuth(
     private val store: TokenStore,
     private val http: HttpClient,
     private val github: GitHubApi,
-    private val now: () -> Long = { System.currentTimeMillis() / 1000 },
+    private val now: () -> Long = { Instant.now().epochSecond },
 ) {
     private val log = LoggerFactory.getLogger(GitHubAuth::class.java)
     private val refreshLocks = ConcurrentHashMap<Long, Mutex>()
