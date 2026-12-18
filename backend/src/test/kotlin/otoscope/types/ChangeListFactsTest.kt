@@ -49,13 +49,13 @@ class ChangeListFactsTest {
     }
 
     @Test
-    fun `Bring a CL back for another round when the author replies after the review`() {
+    fun `Bring a CL back for another round when the author comments after the review`() {
         val cl =
             facts(
                 openedAt = hour(0),
                 latestCommitAt = hour(0),
                 reviewedAt = hour(2),
-                replies = listOf(hour(1), hour(4)),
+                authorCommentedAt = hour(4),
             )
 
         val s = cl.toSummary()
@@ -65,13 +65,13 @@ class ChangeListFactsTest {
     }
 
     @Test
-    fun `Ignore author replies from before the review`() {
+    fun `Ignore author comments from before the review`() {
         val cl =
             facts(
                 openedAt = hour(0),
                 latestCommitAt = hour(0),
                 reviewedAt = hour(2),
-                replies = listOf(hour(1)),
+                authorCommentedAt = hour(1),
             )
 
         val waiting = cl.isWaitingOnUser()
@@ -127,7 +127,7 @@ class ChangeListFactsTest {
         reviewedAt: Instant? = null,
         reviewRequested: Boolean = false,
         updatedAt: Instant = latestCommitAt,
-        replies: List<Instant> = emptyList(),
+        authorCommentedAt: Instant? = null,
     ) =
         ChangeListFacts(
             about =
@@ -156,6 +156,6 @@ class ChangeListFactsTest {
                 },
             latestCommit = ChangeListFacts.CommitPoint("latest-commit", latestCommitAt),
             reviewRequested = reviewRequested,
-            authorRepliesAt = replies,
+            authorCommentedAt = authorCommentedAt,
         )
 }

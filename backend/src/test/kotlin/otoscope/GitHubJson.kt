@@ -10,7 +10,7 @@ object GitHubJson {
 
     /**
      * A pull request in acme/widgets with one commit ("first-commit") from before it was opened. By
-     * default the user hasn't reviewed it, and it has no threads.
+     * default no one has reviewed it.
      */
     fun pullRequest(
         number: Int,
@@ -22,7 +22,7 @@ object GitHubJson {
         changedFiles: Int = 1,
         myReview: String? = null,
         updatedAt: String = openedAt,
-        reviewThreads: String = newestPage(olderCursor = null),
+        latestReviews: String = firstPage(moreCursor = null),
     ) =
         """
         {"__typename":"PullRequest","id":"pr-$number","number":$number,"title":"$title","createdAt":"$openedAt","updatedAt":"$updatedAt",
@@ -31,34 +31,20 @@ object GitHubJson {
          "author":{"__typename":"User","login":"${author.login}","avatarUrl":"${author.avatarUrl}","name":"${author.name}"},
          "myReviews":{"nodes":[${myReview.orEmpty()}]},
          "commits":{"nodes":[{"commit":{"oid":"first-commit","committedDate":"2026-11-30T00:00:00Z"}}]},
-         "reviewThreads":$reviewThreads}
+         "latestReviews":$latestReviews}
     """
 
     fun review(at: String, onCommit: String) =
         """{"submittedAt":"$at","commit":{"oid":"$onCommit"}}"""
 
-    /** A page of a list read from the start, as review requests are. */
-    fun firstPage(nextCursor: String?, vararg nodes: String) =
-        """{"pageInfo":{"hasNextPage":${nextCursor != null},"endCursor":${nextCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}"""
+    /** A page of a list read from the start, with cursor [moreCursor] if there is more. */
+    fun firstPage(moreCursor: String?, vararg nodes: String) =
+        """{"pageInfo":{"hasNextPage":${moreCursor != null},"endCursor":${moreCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}"""
 
-    /**
-     * A page of a list read from the end (newest first), as threads, comments and timeline events
-     * are.
-     */
-    fun newestPage(olderCursor: String?, vararg nodes: String) =
-        """{"pageInfo":{"hasPreviousPage":${olderCursor != null},"startCursor":${olderCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}"""
+    /** [author]'s latest review, as the pull request's latestReviews lists it. */
+    fun latestReview(author: String, at: String) =
+        """{"__typename":"PullRequestReview","author":{"__typename":"User","login":"$author"},"submittedAt":"$at"}"""
 
     fun requested(login: String) =
         """{"__typename":"ReviewRequest","requestedReviewer":{"__typename":"User","login":"$login"}}"""
-
-    fun comment(author: String, at: String) =
-        """{"__typename":"PullRequestReviewComment","author":{"__typename":"User","login":"$author"},"createdAt":"$at"}"""
-
-    /**
-     * A thread whose first comment is by [startedBy]; [newest] are its newest comments as GitHub
-     * sends them with the CL.
-     */
-    fun thread(id: String, startedBy: String, vararg newest: String, olderCursor: String? = null) =
-        """{"__typename":"PullRequestReviewThread","id":"$id","first":{"nodes":[{"author":{"__typename":"User","login":"$startedBy"}}]},
-            "latest":${newestPage(olderCursor, *newest)}}"""
 }

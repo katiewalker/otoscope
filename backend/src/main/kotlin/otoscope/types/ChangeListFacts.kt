@@ -5,14 +5,14 @@ import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListSummary
 import otoscope.api.model.ReasonForShowing
+import otoscope.github.graphql.fragment.GitHubLatestReviewFields
 import otoscope.github.graphql.fragment.GitHubPullRequestFields
-import otoscope.github.graphql.fragment.GitHubReviewCommentFields
 
 /**
  * What otoscope knows about one CL from the user's side: whether it's waiting on them, and why.
  *
  * ```
- * val facts = ChangeListFacts.fromPullRequestFields(login, pr, reviewRequested, threads)
+ * val facts = ChangeListFacts.fromPullRequestFields(login, pr, reviewRequested, latestReviews)
  * if (facts.isWaitingOnUser()) show(facts.toSummary())
  * ```
  */
@@ -24,8 +24,8 @@ class ChangeListFacts(
     val latestCommit: CommitPoint?,
     /** The user is asked to review the CL right now. */
     val reviewRequested: Boolean,
-    /** Times of the author's comments on threads the user started. */
-    val authorRepliesAt: List<Instant>,
+    /** When the author last submitted review comments, such as replies to threads. */
+    val authorCommentedAt: Instant?,
 ) {
     /** What the CL is, whoever looks at it. */
     data class About(
@@ -43,9 +43,6 @@ class ChangeListFacts(
     data class Review(val submittedAt: Instant, val commit: String?)
 
     data class CommitPoint(val id: String, val madeAt: Instant)
-
-    /** A review thread: who started it, and all its comments. */
-    data class Thread(val startedBy: String?, val comments: List<GitHubReviewCommentFields>)
 
     /** True if the CL is someone else's and isn't waiting on its author. */
     fun isWaitingOnUser(): Boolean =
@@ -72,8 +69,8 @@ class ChangeListFacts(
      * Not reviewed yet: no submitted review from the user.
      *
      * Back for another round: reviewed, and since then the author pushed (the head commit differs
-     * from the reviewed one), replied on one of the user's threads, or asked for the user's review
-     * again.
+     * from the reviewed one), commented on the CL (such as replying to a thread), or asked for the
+     * user's review again.
      *
      * Otherwise it's waiting on the author.
      */
@@ -93,9 +90,8 @@ class ChangeListFacts(
                         maxOf(latestCommit.madeAt, about.openedAt).toString(),
                     ),
                 )
-            authorRepliesAt
-                .filter { it.isAfter(since) }
-                .maxOrNull()
+            authorCommentedAt
+                ?.takeIf { it.isAfter(since) }
                 ?.let { add(Activity(ActivityKind.REPLIED, it.toString())) }
             // GitHub drops a request once the user reviews, so a request now was made since then.
             // GitHub keeps no time for a request, so use the pull request's last change.
@@ -109,14 +105,14 @@ class ChangeListFacts(
     companion object {
         /**
          * The facts about pull request [pr] for the user [login], who [reviewRequested] says is
-         * currently asked to review it. The lists are passed in whole, because GitHub sends at most
-         * 100 items of each with the pull request; GitHubApi fetches the rest.
+         * currently asked to review it. [latestReviews] is passed in whole, because GitHub sends at
+         * most 100 with the pull request; GitHubApi fetches the rest.
          */
         fun fromPullRequestFields(
             login: String,
             pr: GitHubPullRequestFields,
             reviewRequested: Boolean,
-            threads: List<Thread>,
+            latestReviews: List<GitHubLatestReviewFields>,
         ): ChangeListFacts {
             val author =
                 pr.author?.let {
@@ -148,12 +144,11 @@ class ChangeListFacts(
                 lastReview = review,
                 latestCommit = commit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
                 reviewRequested = reviewRequested,
-                authorRepliesAt =
-                    threads
-                        .filter { it.startedBy.equals(login, ignoreCase = true) }
-                        .flatMap { it.comments }
-                        .filter { it.author?.login.equals(author.login, ignoreCase = true) }
-                        .map { Instant.parse(it.createdAt) },
+                authorCommentedAt =
+                    latestReviews
+                        .firstOrNull { it.author?.login.equals(author.login, ignoreCase = true) }
+                        ?.submittedAt
+                        ?.let { Instant.parse(it) },
             )
         }
 
