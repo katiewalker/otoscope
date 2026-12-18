@@ -1,9 +1,10 @@
-# The fields otoscope needs from a pull request to build a ChangeListSummary.
-# GitHub needs a limit of 1 to 100 on every list and allows 500,000 nodes a call, so lists ask for 100
-# (a thread's comments for 50, so a search page of 50 CLs stays under the cap), and GitHubApi fetches
-# the rest with the More* queries below when there are more.
+# A pull request, with the reviews, review requests and review threads that show whether it's
+# waiting on the viewer. $login is the viewer's login.
+# GitHub needs a limit of 1 to 100 on every connection and allows 500,000 nodes a call, so connections
+# ask for 100 (a thread's comments for 50, so a search page of 50 pull requests stays under the cap),
+# and the GitHubMore* queries below fetch the rest when there are more.
 # https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#node-limit
-fragment ChangeListFields on PullRequest {
+fragment GitHubPullRequestFields on PullRequest {
   id
   number
   title
@@ -19,89 +20,89 @@ fragment ChangeListFields on PullRequest {
   commits(last: 1) { nodes { commit { oid committedDate } } }
   reviewRequests(first: 100) {
     pageInfo { hasNextPage endCursor }
-    nodes { ...ReviewRequestFields }
+    nodes { ...GitHubReviewRequestFields }
   }
-  requestEvents: timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) {
+  reviewRequestedEvents: timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) {
     pageInfo { hasPreviousPage startCursor }
-    nodes { ... on ReviewRequestedEvent { ...RequestEventFields } }
+    nodes { ... on ReviewRequestedEvent { ...GitHubReviewRequestedEventFields } }
   }
   reviewThreads(last: 100) {
     pageInfo { hasPreviousPage startCursor }
-    nodes { ...ThreadFields }
+    nodes { ...GitHubReviewThreadFields }
   }
 }
 
-fragment ReviewRequestFields on ReviewRequest {
+fragment GitHubReviewRequestFields on ReviewRequest {
   requestedReviewer { __typename ... on User { login } }
 }
 
-fragment RequestEventFields on ReviewRequestedEvent {
+fragment GitHubReviewRequestedEventFields on ReviewRequestedEvent {
   createdAt
   requestedReviewer { __typename ... on User { login } }
 }
 
-fragment ThreadFields on PullRequestReviewThread {
+fragment GitHubReviewThreadFields on PullRequestReviewThread {
   id
   first: comments(first: 1) { nodes { author { login } } }
   latest: comments(last: 50) {
     pageInfo { hasPreviousPage startCursor }
-    nodes { ...ThreadCommentFields }
+    nodes { ...GitHubReviewCommentFields }
   }
 }
 
-fragment ThreadCommentFields on PullRequestReviewComment {
+fragment GitHubReviewCommentFields on PullRequestReviewComment {
   author { login }
   createdAt
 }
 
-# ListChangeLists: a page of the open CLs the user is asked to review or has reviewed.
-query SearchChangeLists($query: String!, $login: String!, $after: String) {
+# A page of open pull requests matching $query.
+query GitHubSearchPullRequests($query: String!, $login: String!, $after: String) {
   search(query: $query, type: ISSUE_ADVANCED, first: 50, after: $after) {
     issueCount
     pageInfo { hasNextPage endCursor }
-    nodes { ... on PullRequest { ...ChangeListFields } }
+    nodes { ... on PullRequest { ...GitHubPullRequestFields } }
   }
 }
 
-query MoreReviewRequests($id: ID!, $after: String!) {
+query GitHubMoreReviewRequests($id: ID!, $after: String!) {
   node(id: $id) {
     ... on PullRequest {
       reviewRequests(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
-        nodes { ...ReviewRequestFields }
+        nodes { ...GitHubReviewRequestFields }
       }
     }
   }
 }
 
-query MoreRequestEvents($id: ID!, $before: String!) {
+query GitHubMoreReviewRequestedEvents($id: ID!, $before: String!) {
   node(id: $id) {
     ... on PullRequest {
       timelineItems(last: 100, before: $before, itemTypes: [REVIEW_REQUESTED_EVENT]) {
         pageInfo { hasPreviousPage startCursor }
-        nodes { ... on ReviewRequestedEvent { ...RequestEventFields } }
+        nodes { ... on ReviewRequestedEvent { ...GitHubReviewRequestedEventFields } }
       }
     }
   }
 }
 
-query MoreReviewThreads($id: ID!, $before: String!) {
+query GitHubMoreReviewThreads($id: ID!, $before: String!) {
   node(id: $id) {
     ... on PullRequest {
       reviewThreads(last: 100, before: $before) {
         pageInfo { hasPreviousPage startCursor }
-        nodes { ...ThreadFields }
+        nodes { ...GitHubReviewThreadFields }
       }
     }
   }
 }
 
-query MoreThreadComments($id: ID!, $before: String!) {
+query GitHubMoreReviewComments($id: ID!, $before: String!) {
   node(id: $id) {
     ... on PullRequestReviewThread {
       comments(last: 100, before: $before) {
         pageInfo { hasPreviousPage startCursor }
-        nodes { ...ThreadCommentFields }
+        nodes { ...GitHubReviewCommentFields }
       }
     }
   }
