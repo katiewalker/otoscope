@@ -20,24 +20,29 @@ import otoscope.github.graphql.fragment.GitHubReviewRequestedEventFields
  * ```
  */
 class ChangeListFacts(
-    val ref: ChangeListRef,
-    val title: String,
-    val author: Person,
-    val openedAt: Instant,
-    val additions: Int,
-    val deletions: Int,
-    val changedFiles: Int,
+    val about: About,
     val userIsAuthor: Boolean,
     /** The user's latest submitted review, if any. */
     val lastReview: Review?,
     val latestCommit: CommitPoint?,
-    /** The user's review is requested right now. */
-    val reviewRequested: Boolean,
-    /** When the user's review was requested. */
-    val reviewRequestedAt: List<Instant>,
+    val reviewRequests: ReviewRequests,
     /** Times of the author's comments on threads the user started. */
     val authorRepliesAt: List<Instant>,
 ) {
+    /** What the CL is, whoever looks at it. */
+    data class About(
+        val ref: ChangeListRef,
+        val title: String,
+        val author: Person,
+        val openedAt: Instant,
+        val additions: Int,
+        val deletions: Int,
+        val changedFiles: Int,
+    )
+
+    /** Whether the user's review is requested right now, and when it was asked for. */
+    data class ReviewRequests(val pending: Boolean, val madeAt: List<Instant>)
+
     data class Review(val submittedAt: Instant, val commit: String?)
 
     data class CommitPoint(val id: String, val madeAt: Instant)
@@ -51,16 +56,16 @@ class ChangeListFacts(
     /** The CL as the list screen shows it. Throws if it isn't waiting on the user. */
     fun toSummary(): ChangeListSummary {
         val (reason, activity) =
-            checkNotNull(reasonAndActivity()) { "$ref is waiting on its author" }
+            checkNotNull(reasonAndActivity()) { "${about.ref} is waiting on its author" }
         return ChangeListSummary(
-            changeList = ref,
-            title = title,
-            author = author,
+            changeList = about.ref,
+            title = about.title,
+            author = about.author,
             reason = reason,
             lastActivity = activity,
-            additions = additions,
-            deletions = deletions,
-            changedFiles = changedFiles,
+            additions = about.additions,
+            deletions = about.deletions,
+            changedFiles = about.changedFiles,
         )
     }
 
@@ -77,10 +82,10 @@ class ChangeListFacts(
     private fun reasonAndActivity(): Pair<ReasonForShowing, Activity>? {
         val review = lastReview
         if (review == null) {
-            val pushedAt = latestCommit?.madeAt?.takeIf { it.isAfter(openedAt) }
+            val pushedAt = latestCommit?.madeAt?.takeIf { it.isAfter(about.openedAt) }
             val latest =
                 pushedAt?.let { Activity(ActivityKind.PUSHED, it.toString()) }
-                    ?: Activity(ActivityKind.OPENED, openedAt.toString())
+                    ?: Activity(ActivityKind.OPENED, about.openedAt.toString())
             return ReasonForShowing.NOT_REVIEWED_YET to latest
         }
         val since = review.submittedAt
@@ -90,15 +95,15 @@ class ChangeListFacts(
                 add(
                     Activity(
                         ActivityKind.PUSHED,
-                        maxOf(latestCommit!!.madeAt, openedAt).toString(),
+                        maxOf(latestCommit.madeAt, about.openedAt).toString(),
                     ),
                 )
             authorRepliesAt
                 .filter { it.isAfter(since) }
                 .maxOrNull()
                 ?.let { add(Activity(ActivityKind.REPLIED, it.toString())) }
-            if (reviewRequested && !pushed) {
-                reviewRequestedAt
+            if (reviewRequests.pending && !pushed) {
+                reviewRequests.madeAt
                     .filter { it.isAfter(since) }
                     .maxOrNull()
                     ?.let { add(Activity(ActivityKind.REVIEW_REQUESTED, it.toString())) }
@@ -131,28 +136,37 @@ class ChangeListFacts(
                 }
             val commit = pr.commits.nodes?.filterNotNull()?.lastOrNull()?.commit
             return ChangeListFacts(
-                ref =
-                    ChangeListRef(
-                        owner = pr.repository.owner.login,
-                        repo = pr.repository.name,
-                        changeListNumber = pr.number,
+                about =
+                    About(
+                        ref =
+                            ChangeListRef(
+                                owner = pr.repository.owner.login,
+                                repo = pr.repository.name,
+                                changeListNumber = pr.number,
+                            ),
+                        title = pr.title,
+                        author = author,
+                        openedAt = Instant.parse(pr.createdAt),
+                        additions = pr.additions,
+                        deletions = pr.deletions,
+                        changedFiles = pr.changedFiles,
                     ),
-                title = pr.title,
-                author = author,
-                openedAt = Instant.parse(pr.createdAt),
-                additions = pr.additions,
-                deletions = pr.deletions,
-                changedFiles = pr.changedFiles,
                 userIsAuthor = author.username.equals(login, ignoreCase = true),
                 lastReview = review,
                 latestCommit = commit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
-                reviewRequested = reviewRequested,
-                reviewRequestedAt =
-                    reviewRequestedEvents
-                        .filter {
-                            it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true)
-                        }
-                        .map { Instant.parse(it.createdAt) },
+                reviewRequests =
+                    ReviewRequests(
+                        pending = reviewRequested,
+                        madeAt =
+                            reviewRequestedEvents
+                                .filter {
+                                    it.requestedReviewer
+                                        ?.onUser
+                                        ?.login
+                                        .equals(login, ignoreCase = true)
+                                }
+                                .map { Instant.parse(it.createdAt) },
+                    ),
                 authorRepliesAt =
                     threads
                         .filter { it.startedBy.equals(login, ignoreCase = true) }
