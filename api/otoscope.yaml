@@ -3,13 +3,8 @@ info:
   title: otoscope API
   version: 0.1.0
   description: |
-    The API between the otoscope web app and its backend. Each call lives at
-    /api/<CallName>: calls that only read are GETs with their inputs as query
-    parameters, and calls that change something are POSTs with a JSON body.
+    The API between the otoscope web app and its backend. Each call lives at /api/<CallName>.
     Calls answer 401 when the session cookie is missing or expired.
-    Names and shapes follow the design doc's Shared types and call definitions.
-    Each call, with its Request and Response, lives in its own file next to this one,
-    and the change-list types live in ChangeList.yaml.
 servers:
   - url: /api
 paths:

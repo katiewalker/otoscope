@@ -9,12 +9,12 @@ export const viewerQuery = queryOptions({
   staleTime: Infinity,
 })
 
-/** The CL list, a page at a time: each page's nextPage fetches the one after it. */
+/** The CL list, a page at a time: each page's resumeToken fetches the one after it. */
 export const changeListsQuery = infiniteQueryOptions({
   queryKey: ['ListChangeLists'],
-  queryFn: ({ pageParam }) => unwrap(api.GET('/ListChangeLists', { params: { query: { page: pageParam } } })),
+  queryFn: ({ pageParam }) => unwrap(api.GET('/ListChangeLists', { params: { query: { resumeToken: pageParam } } })),
   initialPageParam: undefined as string | undefined,
-  getNextPageParam: (last) => last.nextPage ?? undefined,
+  getNextPageParam: (last) => last.resumeToken ?? undefined,
 })
 
 export const changeListQuery = (changeList: ChangeListRef) =>
