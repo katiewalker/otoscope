@@ -88,7 +88,10 @@ class ChangeListFacts(
         val candidates = buildList {
             if (pushed)
                 add(
-                    Activity(ActivityKind.PUSHED, maxOf(latestCommit!!.madeAt, openedAt).toString())
+                    Activity(
+                        ActivityKind.PUSHED,
+                        maxOf(latestCommit!!.madeAt, openedAt).toString(),
+                    ),
                 )
             authorRepliesAt
                 .filter { it.isAfter(since) }

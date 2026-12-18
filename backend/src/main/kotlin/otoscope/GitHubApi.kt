@@ -165,7 +165,7 @@ class GitHubApi(http: HttpClient) {
                         query(token, GitHubMoreReviewCommentsQuery(thread.id, before))
                             .node
                             ?.onPullRequestReviewThread
-                            ?.comments
+                            ?.comments,
                     ) {
                         "Thread ${thread.id} has gone"
                     }
@@ -217,7 +217,7 @@ class GitHubApi(http: HttpClient) {
         // Includes CLs that only a team the user is in is asked to review.
         OTHERS(
             "is:open is:pr (review-requested:@me OR reviewed-by:@me) -user-review-requested:@me" +
-                " sort:updated-desc"
+                " sort:updated-desc",
         );
 
         val next: Search?
