@@ -1,0 +1,9 @@
+# The user the token belongs to.
+query GitHubViewer {
+  viewer {
+    databaseId
+    login
+    name
+    avatarUrl
+  }
+}
