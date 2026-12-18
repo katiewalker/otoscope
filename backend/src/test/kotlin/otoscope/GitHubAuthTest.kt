@@ -172,6 +172,7 @@ class GitHubAuthTest {
             webDir = null,
             githubClientId = "Iv23test",
             githubClientSecret = "client-secret",
+            webhookSecret = "hook-secret",
             sessionKey = ByteArray(32) { 1 },
             tokenKey = ByteArray(32) { 2 },
         )
