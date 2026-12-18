@@ -17,7 +17,7 @@ COPY api ./api
 COPY backend ./backend
 RUN ./gradlew --no-daemon :backend:installDist -x test
 
-# Runtime: the backend serves sign-in, the API and the web app's files.
+# Runtime: the backend serves sign-in, webhooks, the API and the web app's files.
 FROM eclipse-temurin:21-jre
 COPY --from=backend /src/backend/build/install/backend /app
 COPY --from=web /src/web/dist /app/web

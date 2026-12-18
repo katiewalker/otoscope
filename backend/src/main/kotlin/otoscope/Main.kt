@@ -14,7 +14,9 @@ import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.request.header
 import io.ktor.server.request.path
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
@@ -30,6 +32,7 @@ import io.ktor.server.sessions.cookie
 import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
 import io.ktor.server.sessions.set
+import io.ktor.utils.io.toByteArray
 import java.security.SecureRandom
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
@@ -38,6 +41,9 @@ import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import otoscope.api.model.Error
 import otoscope.api.model.GetViewerResponse
+import otoscope.webhooks.WebhookHandler
+import otoscope.webhooks.WebhookResult
+import otoscope.webhooks.WebhookVerifier
 
 /** Short-lived cookie holding the OAuth state between /auth/login and /auth/callback. */
 @Serializable data class SignInState(val state: String, val returnTo: String)
@@ -48,12 +54,13 @@ fun main() {
         .start(wait = true)
 }
 
-/** The whole backend: sign-in, the API and the web app's files. */
+/** The whole backend: sign-in, webhooks, the API and the web app's files. */
 fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient()) {
     val log = LoggerFactory.getLogger("otoscope")
     val store = TokenStore(config.dataDir.resolve("tokens.enc"), config.tokenKey)
     val github = GitHubApi(http)
     val auth = GitHubAuth(config, store, http, github)
+    val webhooks = WebhookHandler(WebhookVerifier(config.webhookSecret), auth)
     val random = SecureRandom()
 
     install(CallLogging) { filter { !it.request.path().startsWith("/assets/") } }
@@ -126,6 +133,23 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
                 // Signs out this browser only. The tokens stay, so other browsers stay signed in.
                 call.sessions.clear<SignIn>()
                 call.respond(HttpStatusCode.NoContent)
+            }
+        }
+
+        post("/webhook/github") {
+            val body = call.receiveChannel().toByteArray()
+            val result =
+                webhooks.handle(
+                    event = call.request.header("X-GitHub-Event"),
+                    delivery = call.request.header("X-GitHub-Delivery"),
+                    signature = call.request.header("X-Hub-Signature-256"),
+                    body = body,
+                )
+            when (result) {
+                WebhookResult.BAD_SIGNATURE ->
+                    call.respond(HttpStatusCode.Unauthorized, Error("Bad signature"))
+                WebhookResult.ACCEPTED,
+                WebhookResult.DUPLICATE -> call.respond(HttpStatusCode.Accepted, "")
             }
         }
 

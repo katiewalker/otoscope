@@ -3,6 +3,7 @@ package otoscope
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
@@ -11,8 +12,12 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
@@ -122,6 +127,58 @@ class AppTest {
     }
 
     @Test
+    fun `Refuse a webhook delivery that isn't signed with the webhook secret`() = testApplication {
+        application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+        val ping = """{"zen":"Keep it logically awesome."}"""
+        val wrongSignature = sign(ping, secret = "not-the-webhook-secret")
+
+        val status = webhook(ping, delivery = "d1", signature = wrongSignature)
+
+        assertEquals(HttpStatusCode.Unauthorized, status)
+    }
+
+    @Test
+    fun `Accept a webhook delivery signed with the webhook secret, and accept GitHub's redelivery of it`() =
+        testApplication {
+            application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+            val ping = """{"zen":"Keep it logically awesome."}"""
+
+            val first =
+                webhook(ping, delivery = "d1", signature = sign(ping, secret = WEBHOOK_SECRET))
+            val redelivery =
+                webhook(ping, delivery = "d1", signature = sign(ping, secret = WEBHOOK_SECRET))
+
+            assertEquals(HttpStatusCode.Accepted, first)
+            assertEquals(HttpStatusCode.Accepted, redelivery)
+        }
+
+    @Test
+    fun `Delete the user's tokens when GitHub reports that they revoked otoscope`() {
+        github.user = github.user.copy(id = 42, login = "rin-reviewer")
+        val dir = Files.createTempDirectory("otoscope")
+        val revoked = """{"action":"revoked","sender":{"id":42,"login":"rin-reviewer"}}"""
+
+        var tokensBefore: UserTokens? = null
+        var status = HttpStatusCode.OK
+        testApplication {
+            application { otoscope(config(dir), github.http) }
+            signIn()
+            tokensBefore = tokensOnDisk(dir, userId = 42)
+            status =
+                webhook(
+                    revoked,
+                    delivery = "d2",
+                    signature = sign(revoked, secret = WEBHOOK_SECRET),
+                    event = "github_app_authorization",
+                )
+        }
+
+        assertNotNull(tokensBefore)
+        assertEquals(HttpStatusCode.Accepted, status)
+        assertNull(tokensOnDisk(dir, userId = 42))
+    }
+
+    @Test
     fun `Answer the health check`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
 
@@ -160,6 +217,7 @@ class AppTest {
             webDir = null,
             githubClientId = "Iv23test",
             githubClientSecret = "client-secret",
+            webhookSecret = WEBHOOK_SECRET,
             sessionKey = ByteArray(32) { 1 },
             tokenKey = TOKEN_KEY,
         )
@@ -183,6 +241,30 @@ class AppTest {
         return callback.cookie("otoscope_session")
     }
 
+    private suspend fun ApplicationTestBuilder.webhook(
+        body: String,
+        delivery: String,
+        signature: String,
+        event: String = "ping",
+    ) =
+        client
+            .post("/webhook/github") {
+                header("X-GitHub-Event", event)
+                header("X-GitHub-Delivery", delivery)
+                header("X-Hub-Signature-256", signature)
+                setBody(body)
+            }
+            .status
+
+    /** Signs a webhook body the way GitHub does. */
+    private fun sign(body: String, secret: String): String {
+        val mac =
+            Mac.getInstance("HmacSHA256").apply {
+                init(SecretKeySpec(secret.toByteArray(), "HmacSHA256"))
+            }
+        return "sha256=" + mac.doFinal(body.toByteArray()).toHex()
+    }
+
     /** The whole Set-Cookie header for the cookie called [name]. */
     private fun HttpResponse.setCookie(name: String) =
         headers.getAll(HttpHeaders.SetCookie)!!.first { it.startsWith("$name=") }
@@ -191,6 +273,7 @@ class AppTest {
     private fun HttpResponse.cookie(name: String) = setCookie(name).substringBefore(";")
 
     private companion object {
+        const val WEBHOOK_SECRET = "webhook-secret"
         val TOKEN_KEY = ByteArray(32) { 2 }
     }
 }
