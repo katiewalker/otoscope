@@ -155,7 +155,7 @@ class GitHubApiTest {
             val second = github.listChangeLists(rin, resumeToken = first.resumeToken)
 
             assertEquals("cursor-after-50", first.resumeToken)
-            assertTrue("\"after\":\"cursor-after-50\"" in requests[1], requests[1])
+            assertTrue(""""after":"cursor-after-50"""" in requests[1], requests[1])
             assertEquals(null, second.resumeToken)
         }
 
@@ -198,7 +198,7 @@ class GitHubApiTest {
                 github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
 
             assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
-            assertTrue("\"before\":\"older-threads\"" in requests[1], requests[1])
+            assertTrue(""""before":"older-threads"""" in requests[1], requests[1])
         }
 
     @Test
@@ -233,8 +233,8 @@ class GitHubApiTest {
 
             assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
             assertTrue(
-                "\"id\":\"rins-thread\"" in requests[1] &&
-                    "\"before\":\"older-comments\"" in requests[1],
+                """"id":"rins-thread"""" in requests[1] &&
+                    """"before":"older-comments"""" in requests[1],
                 requests[1],
             )
         }
@@ -267,7 +267,7 @@ class GitHubApiTest {
                 Activity(ActivityKind.REVIEW_REQUESTED, askedAgainAt),
                 list.single().lastActivity,
             )
-            assertTrue("\"after\":\"more-requests\"" in requests[1], requests[1])
+            assertTrue(""""after":"more-requests"""" in requests[1], requests[1])
         }
 
     @Test
@@ -300,7 +300,7 @@ class GitHubApiTest {
                 Activity(ActivityKind.REVIEW_REQUESTED, askedAgainAt),
                 list.single().lastActivity,
             )
-            assertTrue("\"before\":\"older-events\"" in requests[1], requests[1])
+            assertTrue(""""before":"older-events"""" in requests[1], requests[1])
         }
 
     // A fake GitHub GraphQL endpoint: tests queue its answers, one per request.

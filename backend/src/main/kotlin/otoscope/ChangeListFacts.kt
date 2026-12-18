@@ -18,6 +18,7 @@ import otoscope.github.graphql.fragment.GitHubReviewRequestedEventFields
  * if (facts.isWaitingOnUser()) show(facts.toSummary())
  * ```
  */
+@Suppress("LongParameterList")
 class ChangeListFacts(
     val id: ChangeListId,
     val title: String,
@@ -80,29 +81,31 @@ class ChangeListFacts(
             pushedAt?.let { Activity(ActivityKind.PUSHED, it.toString()) }
                 ?: Activity(ActivityKind.OPENED, openedAt.toString())
         val review = lastReview ?: return ReasonForShowing.NOT_REVIEWED_YET to latestAuthorAction
+        val backAt = authorActivitySince(review)
+        return if (backAt == null) ReasonForShowing.WAITING_ON_AUTHOR to latestAuthorAction
+        else ReasonForShowing.BACK_FOR_ANOTHER_ROUND to backAt
+    }
+
+    /** The author's latest push, reply or review request since [review], if any. */
+    private fun authorActivitySince(review: Review): Activity? {
         val since = review.submittedAt
-        val pushed = latestCommit != null && latestCommit.id != review.commit
+        val pushedCommit = latestCommit?.takeIf { it.id != review.commit }
         val candidates = buildList {
-            if (pushed)
-                add(
-                    Activity(
-                        ActivityKind.PUSHED,
-                        maxOf(latestCommit!!.madeAt, openedAt).toString(),
-                    ),
-                )
+            pushedCommit?.let {
+                add(Activity(ActivityKind.PUSHED, maxOf(it.madeAt, openedAt).toString()))
+            }
             authorRepliesAt
                 .filter { it.isAfter(since) }
                 .maxOrNull()
                 ?.let { add(Activity(ActivityKind.REPLIED, it.toString())) }
-            if (reviewRequested && !pushed) {
+            if (reviewRequested && pushedCommit == null) {
                 reviewRequestedAt
                     .filter { it.isAfter(since) }
                     .maxOrNull()
                     ?.let { add(Activity(ActivityKind.REVIEW_REQUESTED, it.toString())) }
             }
         }
-        if (candidates.isEmpty()) return ReasonForShowing.WAITING_ON_AUTHOR to latestAuthorAction
-        return ReasonForShowing.BACK_FOR_ANOTHER_ROUND to candidates.maxBy { Instant.parse(it.at) }
+        return candidates.maxByOrNull { Instant.parse(it.at) }
     }
 
     companion object {
