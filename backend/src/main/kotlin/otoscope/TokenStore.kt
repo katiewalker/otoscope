@@ -70,6 +70,9 @@ class TokenStore(private val file: Path, key: ByteArray) {
     }
 
     private companion object {
+        const val KEY_SIZE_BYTES = 32
+        const val IV_SIZE_BYTES = 12
+        const val TAG_SIZE_BYTES = 16
         val AAD = "otoscope-tokens-v1".encodeToByteArray()
         val json = Json { ignoreUnknownKeys = true }
 
@@ -79,9 +82,9 @@ class TokenStore(private val file: Path, key: ByteArray) {
                 AesGcmKey.builder()
                     .setParameters(
                         AesGcmParameters.builder()
-                            .setKeySizeBytes(32)
-                            .setIvSizeBytes(12)
-                            .setTagSizeBytes(16)
+                            .setKeySizeBytes(KEY_SIZE_BYTES)
+                            .setIvSizeBytes(IV_SIZE_BYTES)
+                            .setTagSizeBytes(TAG_SIZE_BYTES)
                             .setVariant(AesGcmParameters.Variant.NO_PREFIX)
                             .build(),
                     )

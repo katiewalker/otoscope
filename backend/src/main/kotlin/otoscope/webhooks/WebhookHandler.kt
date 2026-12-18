@@ -39,10 +39,10 @@ class WebhookHandler(private val verifier: WebhookVerifier, private val auth: Gi
             delivery,
             event,
             action,
-            payload?.describe() ?: "",
+            payload?.describe().orEmpty(),
         )
-        if (event == "github_app_authorization" && action == "revoked") {
-            payload?.get("sender")?.jsonObject?.get("id")?.jsonPrimitive?.long?.let {
+        if (payload != null && event == "github_app_authorization" && action == "revoked") {
+            payload["sender"]?.jsonObject?.get("id")?.jsonPrimitive?.long?.let {
                 auth.forget(it)
             }
         }

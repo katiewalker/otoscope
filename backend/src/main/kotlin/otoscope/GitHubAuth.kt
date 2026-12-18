@@ -6,6 +6,7 @@ import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.header
 import io.ktor.http.URLBuilder
 import io.ktor.http.parameters
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,7 +30,7 @@ class GitHubAuth(
     private val store: TokenStore,
     private val http: HttpClient,
     private val github: GitHubApi,
-    private val now: () -> Long = { System.currentTimeMillis() / 1000 },
+    private val now: () -> Long = { Instant.now().epochSecond },
 ) {
     private val log = LoggerFactory.getLogger(GitHubAuth::class.java)
     private val refreshLocks = ConcurrentHashMap<Long, Mutex>()

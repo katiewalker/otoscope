@@ -6,6 +6,7 @@ import com.apollographql.apollo.api.Query
 import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
+import io.ktor.http.HttpStatusCode
 import otoscope.github.graphql.GitHubMoreReviewCommentsQuery
 import otoscope.github.graphql.GitHubMoreReviewRequestedEventsQuery
 import otoscope.github.graphql.GitHubMoreReviewRequestsQuery
@@ -15,6 +16,7 @@ import otoscope.github.graphql.GitHubSearchPullRequestsQuery
 import otoscope.github.graphql.GitHubViewerQuery
 import otoscope.github.graphql.fragment.GitHubPullRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewCommentFields
+import otoscope.github.graphql.fragment.GitHubReviewRequestedEventFields
 import otoscope.github.graphql.fragment.GitHubReviewThreadFields
 import otoscope.types.ChangeListDetails
 import otoscope.types.ChangeListFacts
@@ -133,52 +135,8 @@ class GitHubApi(http: HttpClient) {
         reviewRequested: Boolean,
     ): ChangeListFacts {
         val token = user.accessToken
-        val gone = { "Pull request ${pr.number} has gone" }
-
-        val events =
-            pr.reviewRequestedEvents.let { list ->
-                allPages(
-                    list.nodes.orEmpty().mapNotNull {
-                        it?.onReviewRequestedEvent?.gitHubReviewRequestedEventFields
-                    },
-                    list.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
-                ) { before ->
-                    val more =
-                        checkNotNull(
-                            query(token, GitHubMoreReviewRequestedEventsQuery(pr.id, before))
-                                .node
-                                ?.onPullRequest
-                                ?.timelineItems,
-                            gone,
-                        )
-                    Page(
-                        more.nodes.orEmpty().mapNotNull {
-                            it?.onReviewRequestedEvent?.gitHubReviewRequestedEventFields
-                        },
-                        more.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
-                    )
-                }
-            }
-        val threads =
-            pr.reviewThreads.let { list ->
-                allPages(
-                    list.nodes.orEmpty().mapNotNull { it?.gitHubReviewThreadFields },
-                    list.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
-                ) { before ->
-                    val more =
-                        checkNotNull(
-                            query(token, GitHubMoreReviewThreadsQuery(pr.id, before))
-                                .node
-                                ?.onPullRequest
-                                ?.reviewThreads,
-                            gone,
-                        )
-                    Page(
-                        more.nodes.orEmpty().mapNotNull { it?.gitHubReviewThreadFields },
-                        more.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
-                    )
-                }
-            }
+        val events = allReviewRequestedEvents(token, pr)
+        val threads = allReviewThreads(token, pr)
         val fullThreads = threads.map {
             ChangeListFacts.Thread(
                 startedBy = it.first.nodes?.firstOrNull()?.author?.login,
@@ -192,6 +150,62 @@ class GitHubApi(http: HttpClient) {
             events,
             fullThreads,
         )
+    }
+
+    private suspend fun allReviewRequestedEvents(
+        token: String,
+        pr: GitHubPullRequestFields,
+    ): List<GitHubReviewRequestedEventFields> {
+        val gone = { "Pull request ${pr.number} has gone" }
+        return pr.reviewRequestedEvents.let { list ->
+            allPages(
+                list.nodes.orEmpty().mapNotNull {
+                    it?.onReviewRequestedEvent?.gitHubReviewRequestedEventFields
+                },
+                list.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
+            ) { before ->
+                val more =
+                    checkNotNull(
+                        query(token, GitHubMoreReviewRequestedEventsQuery(pr.id, before))
+                            .node
+                            ?.onPullRequest
+                            ?.timelineItems,
+                        gone,
+                    )
+                Page(
+                    more.nodes.orEmpty().mapNotNull {
+                        it?.onReviewRequestedEvent?.gitHubReviewRequestedEventFields
+                    },
+                    more.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
+                )
+            }
+        }
+    }
+
+    private suspend fun allReviewThreads(
+        token: String,
+        pr: GitHubPullRequestFields,
+    ): List<GitHubReviewThreadFields> {
+        val gone = { "Pull request ${pr.number} has gone" }
+        return pr.reviewThreads.let { list ->
+            allPages(
+                list.nodes.orEmpty().mapNotNull { it?.gitHubReviewThreadFields },
+                list.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
+            ) { before ->
+                val more =
+                    checkNotNull(
+                        query(token, GitHubMoreReviewThreadsQuery(pr.id, before))
+                            .node
+                            ?.onPullRequest
+                            ?.reviewThreads,
+                        gone,
+                    )
+                Page(
+                    more.nodes.orEmpty().mapNotNull { it?.gitHubReviewThreadFields },
+                    more.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
+                )
+            }
+        }
     }
 
     private suspend fun comments(
@@ -242,7 +256,7 @@ class GitHubApi(http: HttpClient) {
         val response =
             apollo.query(query).addHttpHeader("Authorization", "Bearer $accessToken").execute()
         response.exception?.let { e ->
-            if (e is ApolloHttpException && e.statusCode == 401)
+            if (e is ApolloHttpException && e.statusCode == HttpStatusCode.Unauthorized.value)
                 throw NotSignedIn("GitHub rejected the token")
             throw e
         }

@@ -143,18 +143,21 @@ class ChangeListFactsTest {
         replies: List<Instant> = emptyList(),
     ) =
         ChangeListFacts(
-            id = ChangeListId("acme", "widgets", 1),
-            title = "Add a gear",
-            author =
-                GitHubUser(
-                    login = "sam-author",
-                    name = null,
-                    avatarUrl = "https://example.com/a.png",
+            about =
+                ChangeListFacts.About(
+                    id = ChangeListId("acme", "widgets", 1),
+                    title = "Add a gear",
+                    author =
+                        GitHubUser(
+                            login = "sam-author",
+                            name = null,
+                            avatarUrl = "https://example.com/a.png",
+                        ),
+                    openedAt = openedAt,
+                    additions = 10,
+                    deletions = 2,
+                    changedFiles = 3,
                 ),
-            openedAt = openedAt,
-            additions = 10,
-            deletions = 2,
-            changedFiles = 3,
             userIsAuthor = userIsAuthor,
             lastReview =
                 reviewedAt?.let {
@@ -164,8 +167,11 @@ class ChangeListFactsTest {
                     )
                 },
             latestCommit = ChangeListFacts.CommitPoint("latest-commit", latestCommitAt),
-            reviewRequested = requestedAt.isNotEmpty(),
-            reviewRequestedAt = requestedAt,
+            reviewRequests =
+                ChangeListFacts.ReviewRequests(
+                    pending = requestedAt.isNotEmpty(),
+                    madeAt = requestedAt,
+                ),
             authorRepliesAt = replies,
         )
 }
