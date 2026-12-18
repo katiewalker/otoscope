@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import type { Activity, ChangeListSummary } from './api/client'
 import { changeListsQuery } from './api/queries'
 
@@ -8,6 +8,8 @@ export interface ChangeListGroupModel {
   reason: GroupName
   title: string
   changeLists: ChangeListSummary[]
+  /** "12", or "12+" while more pages could add to it. */
+  count: string
 }
 
 export type EmptyMessage = 'none' | 'nothing-waiting' | 'no-match'
@@ -30,8 +32,11 @@ export function matchesSearch(cl: ChangeListSummary, text: string): boolean {
   return fields.some((f) => f.toLowerCase().includes(q))
 }
 
-/** Splits CLs into the two groups, sorted by last activity, after the search. Empty groups are left out. */
-export function groupChangeLists(all: ChangeListSummary[], search: string): {
+/**
+ * Splits the loaded CLs into the two groups, sorted by last activity, after the search. Empty groups
+ * are left out. [more] says whether more pages could still be loaded.
+ */
+export function groupChangeLists(all: ChangeListSummary[], search: string, more: boolean): {
   groups: ChangeListGroupModel[]
   empty: EmptyMessage
 } {
@@ -41,8 +46,11 @@ export function groupChangeLists(all: ChangeListSummary[], search: string): {
     changeLists: shown
       .filter((cl) => cl.reason === g.reason)
       .sort((a, b) => Date.parse(b.lastActivity.at) - Date.parse(a.lastActivity.at)),
-  })).filter((g) => g.changeLists.length > 0)
-  const empty: EmptyMessage = all.length === 0 ? 'nothing-waiting' : groups.length === 0 ? 'no-match' : 'none'
+  }))
+    .filter((g) => g.changeLists.length > 0)
+    .map((g) => ({ ...g, count: `${g.changeLists.length}${more ? '+' : ''}` }))
+  const empty: EmptyMessage =
+    all.length === 0 ? (more ? 'none' : 'nothing-waiting') : groups.length === 0 ? 'no-match' : 'none'
   return { groups, empty }
 }
 
@@ -71,9 +79,16 @@ function relativeTime(then: number, now: number): string {
   return new Date(then).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-/** The list screen's view model: groups after the search, their counts, and which empty message to show. */
+/**
+ * The list screen's view model: groups after the search, their counts, which empty message to show,
+ * and whether GitHub found more CLs than its search returns.
+ */
 export function useChangeListsScreen(search: string) {
-  const q = useQuery(changeListsQuery)
-  const model = q.data ? groupChangeLists(q.data.changeLists, search) : undefined
+  const q = useInfiniteQuery(changeListsQuery)
+  const pages = q.data?.pages
+  const model = pages && {
+    ...groupChangeLists(pages.flatMap((p) => p.changeLists), search, q.hasNextPage),
+    searchLimitReached: pages.some((p) => p.searchLimitReached),
+  }
   return { ...q, model }
 }
