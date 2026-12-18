@@ -4,10 +4,10 @@ path:
     operationId: ListChangeLists
     summary: Lists the change lists waiting on the user, for the list screen, a page at a time.
     parameters:
-      - name: page
+      - name: resumeToken
         in: query
         required: false
-        description: Where to carry on from, the previous response's nextPage. Leave out for the first page.
+        description: The previous response's resumeToken, for the next page. Leave out for the first page.
         schema: { type: string }
     responses:
       '200':
@@ -28,10 +28,10 @@ schemas:
           This page's CLs, most recent activity first. A page comes from one GitHub search of up to
           50 CLs (most recently updated first), less the ones waiting on the author.
         items: { $ref: 'ChangeList.yaml#/schemas/ChangeListSummary' }
-      nextPage:
+      resumeToken:
         type: string
         nullable: true
-        description: Pass as page to get the next page. Null on the last page.
+        description: Pass back as resumeToken to get the next page. Null on the last page.
       searchLimitReached:
         type: boolean
         description: |
