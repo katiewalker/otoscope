@@ -9,6 +9,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -123,7 +124,7 @@ class GitHubApiTest {
                     openedAt = "2026-12-01T00:00:00Z",
                 )
             answers +=
-                """{"data":{"repository":{"pullRequest":${pr.trimEnd().dropLast(1)},"bodyHTML":"<p>Adds a gear.</p>"}}}}"""
+                """{"data":{"repository":{"pullRequest":${pr.trimEnd().dropLast(1)},"bodyHTML":"<p>Adds a gear.</p>","reviewRequests":${firstPage(nextCursor = null)}}}}}"""
 
             val cl = github.getChangeList(rin, ChangeListRef("acme", "widgets", 7))
 
@@ -147,17 +148,102 @@ class GitHubApiTest {
     }
 
     @Test
-    fun `Pass GitHub's cursor back and forth as the resume token`() =
+    fun `Read all of a CL's review requests to see if the user is asked to review it again`() =
         runBlocking<Unit> {
-            answers += searchPage(found = 60, hasNextPage = true, endCursor = "cursor-after-50")
-            answers += searchPage(found = 60, hasNextPage = false, endCursor = "cursor-after-60")
+            val askedAgainAt = "2026-12-03T00:00:00Z"
+            val pr =
+                pullRequest(
+                    number = 7,
+                    title = "Add a gear",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                    myReview = review(at = "2026-12-02T00:00:00Z", onCommit = "first-commit"),
+                    reviewRequestedEvents =
+                        newestPage(olderCursor = null, requestEvent(rin.login, askedAgainAt)),
+                )
+            val firstRequests = firstPage(nextCursor = "more-requests", requested("kai-reviewer"))
+            answers +=
+                """{"data":{"repository":{"pullRequest":${pr.trimEnd().dropLast(1)},"bodyHTML":"","reviewRequests":$firstRequests}}}}"""
+            answers +=
+                """{"data":{"node":{"__typename":"PullRequest","reviewRequests":${firstPage(nextCursor = null, requested(rin.login))}}}}"""
+
+            val cl = github.getChangeList(rin, ChangeListRef("acme", "widgets", 7))
+
+            assertEquals(
+                Activity(ActivityKind.REVIEW_REQUESTED, askedAgainAt),
+                cl.facts.toSummary().lastActivity,
+            )
+            assertTrue("\"after\":\"more-requests\"" in requests[1], requests[1])
+        }
+
+    @Test
+    fun `List the CLs the user is asked to review, then the others, a page at a time`() =
+        runBlocking<Unit> {
+            val asked1 = pullRequest(1, "Asked first", sam, openedAt = "2026-12-01T00:00:00Z")
+            val asked2 = pullRequest(2, "Asked later", sam, openedAt = "2026-12-02T00:00:00Z")
+            val other = pullRequest(3, "Reviewed before", sam, openedAt = "2026-12-03T00:00:00Z")
+            answers +=
+                searchPage(found = 2, hasNextPage = true, endCursor = "after-asked-1", asked1)
+            answers +=
+                searchPage(found = 2, hasNextPage = false, endCursor = "after-asked-2", asked2)
+            answers += searchPage(found = 1, hasNextPage = false, endCursor = "after-other", other)
 
             val first = github.listChangeLists(rin, resumeToken = null)
             val second = github.listChangeLists(rin, resumeToken = first.resumeToken)
+            val third = github.listChangeLists(rin, resumeToken = second.resumeToken)
 
-            assertEquals("cursor-after-50", first.resumeToken)
-            assertTrue("\"after\":\"cursor-after-50\"" in requests[1], requests[1])
-            assertEquals(null, second.resumeToken)
+            assertEquals(
+                listOf(listOf(1), listOf(2), listOf(3)),
+                listOf(first, second, third).map { page ->
+                    page.changeLists.map { it.ref.changeListNumber }
+                },
+            )
+            assertEquals(
+                listOf(true, true, false),
+                requests.map { USER_REQUESTED in it && "-$USER_REQUESTED" !in it },
+            )
+            assertTrue("\"after\":\"after-asked-1\"" in requests[1], requests[1])
+            assertFalse("\"after\"" in requests[2], requests[2])
+            assertEquals(null, third.resumeToken)
+        }
+
+    @Test
+    fun `Go straight on to the other CLs when the user isn't asked to review any`() =
+        runBlocking<Unit> {
+            val other = pullRequest(3, "Reviewed before", sam, openedAt = "2026-12-03T00:00:00Z")
+            answers += searchPage(found = 0, hasNextPage = false, endCursor = null)
+            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, other)
+
+            val page = github.listChangeLists(rin, resumeToken = null)
+
+            assertEquals(listOf(3), page.changeLists.map { it.ref.changeListNumber })
+            assertEquals(null, page.resumeToken)
+        }
+
+    @Test
+    fun `Treat a request event as a fresh ask only for CLs the user is still asked to review`() =
+        runBlocking<Unit> {
+            val reviewedAt = "2026-12-02T00:00:00Z"
+            val requestedBeforeBeingRemovedAt = "2026-12-03T00:00:00Z"
+            val other =
+                pullRequest(
+                    number = 3,
+                    title = "Request withdrawn",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                    myReview = review(at = reviewedAt, onCommit = "first-commit"),
+                    reviewRequestedEvents =
+                        newestPage(
+                            olderCursor = null,
+                            requestEvent(rin.login, requestedBeforeBeingRemovedAt),
+                        ),
+                )
+            answers += searchPage(found = 0, hasNextPage = false, endCursor = null)
+            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, other)
+
+            val page = github.listChangeLists(rin, resumeToken = null)
+
+            assertFalse(page.changeLists.single().isWaitingOnUser())
         }
 
     @Test
@@ -241,37 +327,6 @@ class GitHubApiTest {
         }
 
     @Test
-    fun `Fetch the rest of the CL's review requests when there are more than 100`() =
-        runBlocking<Unit> {
-            val reviewedAt = "2026-12-02T00:00:00Z"
-            val askedAgainAt = "2026-12-03T00:00:00Z"
-            val cl =
-                pullRequest(
-                    number = 7,
-                    title = "Add a gear",
-                    author = sam,
-                    openedAt = "2026-12-01T00:00:00Z",
-                    myReview = review(at = reviewedAt, onCommit = "first-commit"),
-                    reviewRequests =
-                        firstPage(nextCursor = "more-requests", requested("kai-reviewer")),
-                    reviewRequestedEvents =
-                        newestPage(olderCursor = null, requestEvent(rin.login, askedAgainAt)),
-                )
-            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
-            answers +=
-                """{"data":{"node":{"__typename":"PullRequest","reviewRequests":${firstPage(nextCursor = null, requested(rin.login))}}}}"""
-
-            val list =
-                github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
-
-            assertEquals(
-                Activity(ActivityKind.REVIEW_REQUESTED, askedAgainAt),
-                list.single().lastActivity,
-            )
-            assertTrue("\"after\":\"more-requests\"" in requests[1], requests[1])
-        }
-
-    @Test
     fun `Fetch the CL's older review request events when GitHub sends only the newest 100`() =
         runBlocking<Unit> {
             val reviewedAt = "2026-12-02T00:00:00Z"
@@ -283,7 +338,6 @@ class GitHubApiTest {
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
                     myReview = review(at = reviewedAt, onCommit = "first-commit"),
-                    reviewRequests = firstPage(nextCursor = null, requested(rin.login)),
                     reviewRequestedEvents =
                         newestPage(
                             olderCursor = "older-events",
@@ -341,4 +395,7 @@ class GitHubApiTest {
             name = "Sam Ortega",
             avatarUrl = "https://avatars.example/sam.png",
         )
+
+    // How the first GitHub search, for CLs the user is directly asked to review, picks them out.
+    private val USER_REQUESTED = "user-review-requested:@me"
 }
