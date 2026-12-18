@@ -70,7 +70,8 @@ class GitHubAuth(
         }
     }
 
-    private suspend fun forget(userId: Long) {
+    /** Deletes the user's tokens, e.g. when they revoke otoscope on GitHub. */
+    suspend fun forget(userId: Long) {
         store.deleteUser(userId)
         log.info("Deleted tokens for user {}", userId)
     }
