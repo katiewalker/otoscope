@@ -12,7 +12,6 @@ import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.ChangeListSummary
-import otoscope.api.model.Person
 import otoscope.api.model.ReasonForShowing
 import otoscope.GitHubJson.comment
 import otoscope.GitHubJson.firstPage
@@ -35,7 +34,7 @@ class GitHubApiTest {
         val viewer = github.viewer(accessToken = "ghu_rin")
 
         assertEquals("Bearer ghu_rin", authorization)
-        assertEquals(GitHubApi.Viewer(42, Person(username = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")), viewer)
+        assertEquals(GitHubApi.Viewer(42, GitHubUser(login = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")), viewer)
     }
 
     @Test fun `Throw NotSignedIn when GitHub rejects the token`() {
@@ -58,7 +57,7 @@ class GitHubApiTest {
 
     @Test fun `Turn each pull request on a search page into the user's facts about it`() = runBlocking<Unit> {
         val samsCl = pullRequest(number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z", additions = 10, deletions = 2, changedFiles = 3)
-        val rinsOwnCl = pullRequest(number = 8, title = "Fix a cog", author = sam.copy(username = rin.login), openedAt = "2026-12-02T00:00:00Z")
+        val rinsOwnCl = pullRequest(number = 8, title = "Fix a cog", author = sam.copy(login = rin.login), openedAt = "2026-12-02T00:00:00Z")
         answers += searchPage(found = 2, hasNextPage = false, endCursor = null, samsCl, rinsOwnCl)
 
         val page = github.listChangeLists(rin, resumeToken = null)
@@ -66,12 +65,12 @@ class GitHubApiTest {
         val samsSummary = ChangeListSummary(
             changeList = ChangeListRef("acme", "widgets", 7),
             title = "Add a gear",
-            author = sam,
+            author = sam.toPerson(),
             reason = ReasonForShowing.NOT_REVIEWED_YET,
             lastActivity = Activity(ActivityKind.OPENED, "2026-12-01T00:00:00Z"),
             additions = 10, deletions = 2, changedFiles = 3,
         )
-        assertEquals(listOf(7, 8), page.changeLists.map { it.ref.changeListNumber })
+        assertEquals(listOf(7, 8), page.changeLists.map { it.id.number })
         assertEquals(samsSummary, page.changeLists[0].toSummary())
         assertEquals(listOf(false, true), page.changeLists.map { it.userIsAuthor })
     }
@@ -80,10 +79,10 @@ class GitHubApiTest {
         val pr = pullRequest(number = 7, title = "Add a gear", author = sam, openedAt = "2026-12-01T00:00:00Z")
         answers += """{"data":{"repository":{"pullRequest":${pr.trimEnd().dropLast(1)},"bodyHTML":"<p>Adds a gear.</p>"}}}}"""
 
-        val cl = github.getChangeList(rin, ChangeListRef("acme", "widgets", 7))
+        val cl = github.getChangeList(rin, ChangeListId("acme", "widgets", 7))
 
         assertEquals("<p>Adds a gear.</p>", cl.descriptionHtml)
-        assertEquals(ChangeListRef("acme", "widgets", 7), cl.facts.ref)
+        assertEquals(ChangeListId("acme", "widgets", 7), cl.facts.id)
         assertEquals("Add a gear", cl.facts.title)
         assertEquals(sam, cl.facts.author)
     }
@@ -92,7 +91,7 @@ class GitHubApiTest {
         // GitHub's answer for a repo that doesn't exist or that the user can't see.
         answers += """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/secret'."}]}"""
 
-        val error = runCatching { runBlocking { github.getChangeList(rin, ChangeListRef("acme", "secret", 7)) } }.exceptionOrNull()
+        val error = runCatching { runBlocking { github.getChangeList(rin, ChangeListId("acme", "secret", 7)) } }.exceptionOrNull()
 
         assertIs<NotFound>(error)
     }
@@ -128,7 +127,7 @@ class GitHubApiTest {
         )
         answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
         answers += """{"data":{"node":{"__typename":"PullRequest","reviewThreads":${newestPage(olderCursor = null,
-            thread(id = "rins-thread", startedBy = rin.login, comment(rin.login, reviewedAt), comment(sam.username, samRepliedAt)))}}}}"""
+            thread(id = "rins-thread", startedBy = rin.login, comment(rin.login, reviewedAt), comment(sam.login, samRepliedAt)))}}}}"""
 
         val list = github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
 
@@ -146,7 +145,7 @@ class GitHubApiTest {
                 thread(id = "rins-thread", startedBy = rin.login, comment(rin.login, "2026-12-04T00:00:00Z"), olderCursor = "older-comments")),
         )
         answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
-        answers += """{"data":{"node":{"__typename":"PullRequestReviewThread","comments":${newestPage(olderCursor = null, comment(sam.username, samRepliedAt))}}}}"""
+        answers += """{"data":{"node":{"__typename":"PullRequestReviewThread","comments":${newestPage(olderCursor = null, comment(sam.login, samRepliedAt))}}}}"""
 
         val list = github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
 
@@ -204,5 +203,5 @@ class GitHubApiTest {
     }))
 
     private val rin = UserTokens(userId = 42, login = "rin-reviewer", accessToken = "ghu_rin", accessExpiresAt = 0, refreshToken = "ghr_rin", refreshExpiresAt = 0)
-    private val sam = Person(username = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png")
+    private val sam = GitHubUser(login = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png")
 }

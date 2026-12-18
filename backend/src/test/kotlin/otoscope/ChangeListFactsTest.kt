@@ -2,8 +2,6 @@ package otoscope
 
 import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
-import otoscope.api.model.ChangeListRef
-import otoscope.api.model.Person
 import otoscope.api.model.ReasonForShowing
 import java.time.Instant
 import kotlin.test.Test
@@ -110,9 +108,9 @@ class ChangeListFactsTest {
         requestedAt: List<Instant> = emptyList(),
         replies: List<Instant> = emptyList(),
     ) = ChangeListFacts(
-        ref = ChangeListRef("acme", "widgets", 1),
+        id = ChangeListId("acme", "widgets", 1),
         title = "Add a gear",
-        author = Person(username = "sam-author", avatarUrl = "https://example.com/a.png"),
+        author = GitHubUser(login = "sam-author", name = null, avatarUrl = "https://example.com/a.png"),
         openedAt = openedAt,
         additions = 10, deletions = 2, changedFiles = 3,
         userIsAuthor = userIsAuthor,

@@ -16,7 +16,6 @@ import otoscope.GitHubJson.pullRequest
 import otoscope.GitHubJson.review
 import otoscope.GitHubJson.searchPage
 import otoscope.api.model.ListChangeListsResponse
-import otoscope.api.model.Person
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.crypto.Mac
@@ -144,8 +143,8 @@ class AppTest {
 
     @Test fun `List the CLs waiting on the user, most recent activity first, with GitHub's cursor and search limit`() {
         github.user = FakeGitHub.User(id = 42, login = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")
-        val sam = Person(username = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png")
-        val rin = Person(username = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")
+        val sam = GitHubUser(login = "sam-author", name = "Sam Ortega", avatarUrl = "https://avatars.example/sam.png")
+        val rin = GitHubUser(login = "rin-reviewer", name = "Rin Reviewer", avatarUrl = "https://avatars.example/rin.png")
         github.searchPage = searchPage(
             found = 1001, hasNextPage = true, endCursor = "cursor-after-this-page",
             pullRequest(number = 1, title = "Opened first", author = sam, openedAt = "2026-12-01T00:00:00Z"),

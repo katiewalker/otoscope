@@ -2,9 +2,7 @@ package otoscope
 
 import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
-import otoscope.api.model.ChangeListRef
 import otoscope.api.model.ChangeListSummary
-import otoscope.api.model.Person
 import otoscope.api.model.ReasonForShowing
 import otoscope.github.graphql.fragment.GitHubPullRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewCommentFields
@@ -21,9 +19,9 @@ import java.time.Instant
  * ```
  */
 class ChangeListFacts(
-    val ref: ChangeListRef,
+    val id: ChangeListId,
     val title: String,
-    val author: Person,
+    val author: GitHubUser,
     val openedAt: Instant,
     val additions: Int,
     val deletions: Int,
@@ -52,9 +50,9 @@ class ChangeListFacts(
     fun toSummary(): ChangeListSummary {
         val (reason, activity) = reasonAndActivity()
         return ChangeListSummary(
-            changeList = ref,
+            changeList = id.toRef(),
             title = title,
-            author = author,
+            author = author.toPerson(),
             reason = reason,
             lastActivity = activity,
             additions = additions,
@@ -100,20 +98,20 @@ class ChangeListFacts(
             reviewRequestedEvents: List<GitHubReviewRequestedEventFields>,
             threads: List<Thread>,
         ): ChangeListFacts {
-            val author = pr.author?.let { Person(username = it.login, name = it.onUser?.name, avatarUrl = it.avatarUrl) } ?: GHOST
+            val author = pr.author?.let { GitHubUser(login = it.login, name = it.onUser?.name, avatarUrl = it.avatarUrl) } ?: GHOST
             val review = pr.myReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { r ->
                 r.submittedAt?.let { Review(Instant.parse(it), r.commit?.oid) }
             }
             val commit = pr.commits.nodes?.filterNotNull()?.lastOrNull()?.commit
             return ChangeListFacts(
-                ref = ChangeListRef(owner = pr.repository.owner.login, repo = pr.repository.name, changeListNumber = pr.number),
+                id = ChangeListId(owner = pr.repository.owner.login, repo = pr.repository.name, number = pr.number),
                 title = pr.title,
                 author = author,
                 openedAt = Instant.parse(pr.createdAt),
                 additions = pr.additions,
                 deletions = pr.deletions,
                 changedFiles = pr.changedFiles,
-                userIsAuthor = author.username.equals(login, ignoreCase = true),
+                userIsAuthor = author.login.equals(login, ignoreCase = true),
                 lastReview = review,
                 latestCommit = commit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
                 reviewRequested = reviewRequests.any { it.requestedReviewer?.onUser?.login.equals(login, ignoreCase = true) },
@@ -123,12 +121,12 @@ class ChangeListFacts(
                 authorRepliesAt = threads
                     .filter { it.startedBy.equals(login, ignoreCase = true) }
                     .flatMap { it.comments }
-                    .filter { it.author?.login.equals(author.username, ignoreCase = true) }
+                    .filter { it.author?.login.equals(author.login, ignoreCase = true) }
                     .map { Instant.parse(it.createdAt) },
             )
         }
 
         // GitHub shows deleted accounts as "ghost".
-        private val GHOST = Person(username = "ghost", name = null, avatarUrl = "https://avatars.githubusercontent.com/u/10137?v=4")
+        private val GHOST = GitHubUser(login = "ghost", name = null, avatarUrl = "https://avatars.githubusercontent.com/u/10137?v=4")
     }
 }

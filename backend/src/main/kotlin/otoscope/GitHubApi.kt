@@ -15,8 +15,6 @@ import otoscope.github.graphql.GitHubViewerQuery
 import otoscope.github.graphql.fragment.GitHubPullRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewCommentFields
 import otoscope.github.graphql.fragment.GitHubReviewThreadFields
-import otoscope.api.model.ChangeListRef
-import otoscope.api.model.Person
 import otoscope.github.graphql.GitHubPullRequestQuery
 
 /**
@@ -26,9 +24,9 @@ import otoscope.github.graphql.GitHubPullRequestQuery
  *
  * ```
  * val github = GitHubApi(http)
- * val me: Person = github.viewer(accessToken).person
+ * val me: GitHubUser = github.viewer(accessToken).user
  * val firstPage = github.listChangeLists(user, resumeToken = null)
- * val cl = github.getChangeList(user, ChangeListRef("acme", "widgets", 1))
+ * val cl = github.getChangeList(user, ChangeListId("acme", "widgets", 1))
  * ```
  */
 class GitHubApi(http: HttpClient) {
@@ -38,12 +36,12 @@ class GitHubApi(http: HttpClient) {
         .build()
 
     /** The token's owner: their GitHub user ID, and how to show them. */
-    data class Viewer(val id: Long, val person: Person)
+    data class Viewer(val id: Long, val user: GitHubUser)
 
     suspend fun viewer(accessToken: String): Viewer {
         val viewer = query(accessToken, GitHubViewerQuery()).viewer
         val id = checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
-        return Viewer(id, Person(username = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl))
+        return Viewer(id, GitHubUser(login = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl))
     }
 
     /**
@@ -70,9 +68,9 @@ class GitHubApi(http: HttpClient) {
     /** One CL: the user's facts about it, and its description as HTML. */
     data class ChangeListDetails(val facts: ChangeListFacts, val descriptionHtml: String)
 
-    suspend fun getChangeList(user: UserTokens, ref: ChangeListRef): ChangeListDetails {
-        val pr = query(user.accessToken, GitHubPullRequestQuery(ref.owner, ref.repo, ref.changeListNumber, user.login))
-            .repository?.pullRequest ?: throw NotFound("No CL ${ref.owner}/${ref.repo}#${ref.changeListNumber}")
+    suspend fun getChangeList(user: UserTokens, id: ChangeListId): ChangeListDetails {
+        val pr = query(user.accessToken, GitHubPullRequestQuery(id.owner, id.repo, id.number, user.login))
+            .repository?.pullRequest ?: throw NotFound("No CL ${id.owner}/${id.repo}#${id.number}")
         return ChangeListDetails(facts(user, pr.gitHubPullRequestFields), pr.bodyHTML)
     }
 

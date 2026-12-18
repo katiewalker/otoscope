@@ -45,8 +45,8 @@ class GitHubAuth(
         val t = tokenRequest("code" to code, "redirect_uri" to config.callbackUrl)
         check(t.error == null) { "GitHub refused the sign-in code: ${t.error}" }
         val viewer = github.viewer(checkNotNull(t.accessToken))
-        store.putUser(t.toUserTokens(viewer.id, viewer.person.username))
-        log.info("Signed in {} ({})", viewer.person.username, viewer.id)
+        store.putUser(t.toUserTokens(viewer.id, viewer.user.login))
+        log.info("Signed in {} ({})", viewer.user.login, viewer.id)
         return SignIn(viewer.id)
     }
 

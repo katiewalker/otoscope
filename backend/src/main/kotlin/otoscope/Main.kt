@@ -38,7 +38,6 @@ import io.ktor.utils.io.toByteArray
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
-import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Error
 import otoscope.api.model.GetChangeListResponse
 import otoscope.api.model.GetViewerResponse
@@ -149,7 +148,7 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
         }
 
         route("/api") {
-            read("GetViewer", auth) { GetViewerResponse(viewer = github.viewer(it.accessToken).person) }
+            read("GetViewer", auth) { GetViewerResponse(viewer = github.viewer(it.accessToken).user.toPerson()) }
             read("ListChangeLists", auth) {
                 val page = github.listChangeLists(it, resumeToken = request.queryParameters["resumeToken"])
                 ListChangeListsResponse(
@@ -161,8 +160,8 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             }
             read("GetChangeList", auth) {
                 val query = request.queryParameters
-                val ref = ChangeListRef(query.getOrFail("owner"), query.getOrFail("repo"), query.getOrFail<Int>("changeListNumber"))
-                val cl = github.getChangeList(it, ref)
+                val id = ChangeListId(query.getOrFail("owner"), query.getOrFail("repo"), query.getOrFail<Int>("changeListNumber"))
+                val cl = github.getChangeList(it, id)
                 GetChangeListResponse(summary = cl.facts.toSummary(), descriptionHtml = cl.descriptionHtml)
             }
         }
