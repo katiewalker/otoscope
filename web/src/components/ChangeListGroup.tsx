@@ -5,7 +5,7 @@ export function ChangeListGroup({ group }: { group: ChangeListGroupModel }) {
   return (
     <section className="cl-group" aria-label={group.title}>
       <h2>
-        {group.title} · {group.changeLists.length}
+        {group.title} · {group.count}
       </h2>
       <div className="cl-rows">
         {group.changeLists.map((cl) => (

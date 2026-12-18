@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query'
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import { api, unwrap } from './client'
 
 // Every API result lives in the TanStack Query cache, keyed by the call and what it took.
@@ -9,7 +9,10 @@ export const viewerQuery = queryOptions({
   staleTime: Infinity,
 })
 
-export const changeListsQuery = queryOptions({
+/** The CL list, a page at a time: each page's nextPage fetches the one after it. */
+export const changeListsQuery = infiniteQueryOptions({
   queryKey: ['ListChangeLists'],
-  queryFn: () => unwrap(api.GET('/ListChangeLists')),
+  queryFn: ({ pageParam }) => unwrap(api.GET('/ListChangeLists', { params: { query: { page: pageParam } } })),
+  initialPageParam: undefined as string | undefined,
+  getNextPageParam: (last) => last.nextPage ?? undefined,
 })
