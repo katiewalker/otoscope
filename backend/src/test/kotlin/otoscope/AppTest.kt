@@ -276,6 +276,58 @@ class AppTest {
         }
 
     @Test
+    fun `Refuse a webhook delivery that isn't signed with the webhook secret`() = testApplication {
+        application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+        val ping = """{"zen":"Keep it logically awesome."}"""
+        val wrongSignature = sign(ping, secret = "not-the-webhook-secret")
+
+        val status = webhook(ping, delivery = "d1", signature = wrongSignature)
+
+        assertEquals(HttpStatusCode.Unauthorized, status)
+    }
+
+    @Test
+    fun `Accept a webhook delivery signed with the webhook secret, and accept GitHub's redelivery of it`() =
+        testApplication {
+            application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+            val ping = """{"zen":"Keep it logically awesome."}"""
+
+            val first =
+                webhook(ping, delivery = "d1", signature = sign(ping, secret = WEBHOOK_SECRET))
+            val redelivery =
+                webhook(ping, delivery = "d1", signature = sign(ping, secret = WEBHOOK_SECRET))
+
+            assertEquals(HttpStatusCode.Accepted, first)
+            assertEquals(HttpStatusCode.Accepted, redelivery)
+        }
+
+    @Test
+    fun `Delete the user's tokens when GitHub reports that they revoked otoscope`() {
+        github.user = github.user.copy(id = 42, login = "rin-reviewer")
+        val dir = Files.createTempDirectory("otoscope")
+        val revoked = """{"action":"revoked","sender":{"id":42,"login":"rin-reviewer"}}"""
+
+        var tokensBefore: UserTokens? = null
+        var status = HttpStatusCode.OK
+        testApplication {
+            application { otoscope(config(dir), github.http) }
+            signIn()
+            tokensBefore = tokensOnDisk(dir, userId = 42)
+            status =
+                webhook(
+                    revoked,
+                    delivery = "d2",
+                    signature = sign(revoked, secret = WEBHOOK_SECRET),
+                    event = "github_app_authorization",
+                )
+        }
+
+        assertNotNull(tokensBefore)
+        assertEquals(HttpStatusCode.Accepted, status)
+        assertNull(tokensOnDisk(dir, userId = 42))
+    }
+
+    @Test
     fun `Answer the health check`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
 
