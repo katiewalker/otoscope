@@ -109,7 +109,7 @@ class GitHubApi(http: HttpClient) {
                         query(user.accessToken, GitHubMoreReviewRequestsQuery(fields.id, after))
                             .node
                             ?.onPullRequest
-                            ?.reviewRequests
+                            ?.reviewRequests,
                     ) {
                         "Pull request ${fields.number} has gone"
                     }
