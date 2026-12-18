@@ -9,13 +9,14 @@ import io.ktor.client.HttpClient
 import otoscope.api.model.Person
 import otoscope.github.graphql.GitHubMoreReviewCommentsQuery
 import otoscope.github.graphql.GitHubMoreReviewRequestedEventsQuery
-import otoscope.github.graphql.GitHubMoreReviewRequestsQuery
 import otoscope.github.graphql.GitHubMoreReviewThreadsQuery
 import otoscope.github.graphql.GitHubSearchPullRequestsQuery
 import otoscope.github.graphql.GitHubViewerQuery
 import otoscope.github.graphql.fragment.GitHubPullRequestFields
 import otoscope.github.graphql.fragment.GitHubReviewCommentFields
 import otoscope.github.graphql.fragment.GitHubReviewThreadFields
+import otoscope.types.ChangeListFacts
+import otoscope.types.ChangeListPage
 
 /**
  * GitHub's GraphQL API, called with a user's access token. Nothing is cached, so losing access on
@@ -49,63 +50,48 @@ class GitHubApi(http: HttpClient) {
 
     /**
      * One page of the CLs the user is asked to review or has reviewed: up to 50, most recently
-     * updated first. [resumeToken] is the previous page's, or null for the first page.
+     * updated first, with the ones they're asked to review coming before the rest. `resumeToken`
+     * came from the previous page; null if requesting the first page.
      */
-    data class ChangeListPage(
-        val changeLists: List<ChangeListFacts>,
-        /** Pass to [listChangeLists] for the next page. Null on the last page. */
-        val resumeToken: String?,
-        /** GitHub found more CLs than its search returns, so some can't be listed. */
-        val searchLimitReached: Boolean,
-    )
-
     suspend fun listChangeLists(user: UserTokens, resumeToken: String?): ChangeListPage {
+        val position = resumeToken?.let(SearchPosition::parse) ?: SearchPosition(Search.REQUESTED)
         val search =
             query(
                     user.accessToken,
                     GitHubSearchPullRequestsQuery(
-                        SEARCH,
+                        position.search.query,
                         user.login,
-                        Optional.presentIfNotNull(resumeToken),
+                        Optional.presentIfNotNull(position.cursor),
                     ),
                 )
                 .search
+        val changeLists =
+            search.nodes
+                .orEmpty()
+                .mapNotNull { it?.onPullRequest?.gitHubPullRequestFields }
+                .map { facts(user, it, reviewRequested = position.search == Search.REQUESTED) }
+        val next =
+            if (search.pageInfo.hasNextPage) position.copy(cursor = search.pageInfo.endCursor)
+            else position.search.next?.let { SearchPosition(it) }
+        // Go straight on to the next search rather than send an empty page.
+        if (changeLists.isEmpty() && !search.pageInfo.hasNextPage && next != null)
+            return listChangeLists(user, next.toString())
         return ChangeListPage(
-            changeLists =
-                search.nodes
-                    .orEmpty()
-                    .mapNotNull { it?.onPullRequest?.gitHubPullRequestFields }
-                    .map { facts(user, it) },
-            resumeToken = search.pageInfo.endCursor.takeIf { search.pageInfo.hasNextPage },
+            changeLists = changeLists,
+            resumeToken = next?.toString(),
             searchLimitReached = search.issueCount > SEARCH_LIMIT,
         )
     }
 
     /** The CL's facts, after fetching the rest of any list GitHub cut off at 100 items. */
-    private suspend fun facts(user: UserTokens, pr: GitHubPullRequestFields): ChangeListFacts {
+    private suspend fun facts(
+        user: UserTokens,
+        pr: GitHubPullRequestFields,
+        reviewRequested: Boolean,
+    ): ChangeListFacts {
         val token = user.accessToken
         val gone = { "Pull request ${pr.number} has gone" }
 
-        val requests =
-            pr.reviewRequests.let { list ->
-                allPages(
-                    list?.nodes.orEmpty().mapNotNull { it?.gitHubReviewRequestFields },
-                    list?.pageInfo?.run { endCursor.takeIf { hasNextPage } },
-                ) { after ->
-                    val more =
-                        checkNotNull(
-                            query(token, GitHubMoreReviewRequestsQuery(pr.id, after))
-                                .node
-                                ?.onPullRequest
-                                ?.reviewRequests,
-                            gone,
-                        )
-                    Page(
-                        more.nodes.orEmpty().mapNotNull { it?.gitHubReviewRequestFields },
-                        more.pageInfo.run { endCursor.takeIf { hasNextPage } },
-                    )
-                }
-            }
         val events =
             pr.reviewRequestedEvents.let { list ->
                 allPages(
@@ -156,7 +142,13 @@ class GitHubApi(http: HttpClient) {
                 comments = comments(token, it),
             )
         }
-        return ChangeListFacts.fromPullRequestFields(user.login, pr, requests, events, fullThreads)
+        return ChangeListFacts.fromPullRequestFields(
+            user.login,
+            pr,
+            reviewRequested,
+            events,
+            fullThreads,
+        )
     }
 
     private suspend fun comments(
@@ -216,11 +208,35 @@ class GitHubApi(http: HttpClient) {
         return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
     }
 
+    /**
+     * The GitHub searches that find the user's CLs, run one after the other. They need search type
+     * ISSUE_ADVANCED: the older ISSUE type returns nothing for OR queries (found in M0).
+     */
+    private enum class Search(val query: String) {
+        REQUESTED("is:open is:pr user-review-requested:@me sort:updated-desc"),
+        // Includes CLs that only a team the user is in is asked to review.
+        OTHERS(
+            "is:open is:pr (review-requested:@me OR reviewed-by:@me) -user-review-requested:@me" +
+                " sort:updated-desc"
+        );
+
+        val next: Search?
+            get() = entries.getOrNull(ordinal + 1)
+    }
+
+    /** Where to carry on listing: a search, and GitHub's cursor in it (null for its start). */
+    private data class SearchPosition(val search: Search, val cursor: String? = null) {
+        override fun toString() = "${search.name}:${cursor.orEmpty()}"
+
+        companion object {
+            fun parse(token: String): SearchPosition {
+                val (name, cursor) = token.split(":", limit = 2)
+                return SearchPosition(Search.valueOf(name), cursor.ifEmpty { null })
+            }
+        }
+    }
+
     private companion object {
-        // ISSUE_ADVANCED is needed: the older ISSUE type returns nothing for this query (found in
-        // M0).
-        const val SEARCH =
-            "is:open is:pr (review-requested:@me OR reviewed-by:@me) sort:updated-desc"
         // GitHub search returns at most 1,000 results:
         // https://docs.github.com/en/graphql/reference/search
         const val SEARCH_LIMIT = 1000
