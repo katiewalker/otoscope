@@ -9,15 +9,13 @@ import io.ktor.client.HttpClient
 import io.ktor.http.HttpStatusCode
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Person
-import otoscope.github.graphql.GitHubMoreReviewCommentsQuery
+import otoscope.github.graphql.GitHubMoreLatestReviewsQuery
 import otoscope.github.graphql.GitHubMoreReviewRequestsQuery
-import otoscope.github.graphql.GitHubMoreReviewThreadsQuery
 import otoscope.github.graphql.GitHubPullRequestQuery
 import otoscope.github.graphql.GitHubSearchPullRequestsQuery
 import otoscope.github.graphql.GitHubViewerQuery
+import otoscope.github.graphql.fragment.GitHubLatestReviewFields
 import otoscope.github.graphql.fragment.GitHubPullRequestFields
-import otoscope.github.graphql.fragment.GitHubReviewCommentFields
-import otoscope.github.graphql.fragment.GitHubReviewThreadFields
 import otoscope.types.ChangeListDetails
 import otoscope.types.ChangeListFacts
 import otoscope.types.ChangeListPage
@@ -132,73 +130,40 @@ class GitHubApi(http: HttpClient) {
         user: UserTokens,
         pr: GitHubPullRequestFields,
         reviewRequested: Boolean,
-    ): ChangeListFacts {
-        val token = user.accessToken
-        val threads = allReviewThreads(token, pr)
-        val fullThreads = threads.map {
-            ChangeListFacts.Thread(
-                startedBy = it.first.nodes?.firstOrNull()?.author?.login,
-                comments = comments(token, it),
-            )
-        }
-        return ChangeListFacts.fromPullRequestFields(
+    ): ChangeListFacts =
+        ChangeListFacts.fromPullRequestFields(
             user.login,
             pr,
             reviewRequested,
-            fullThreads,
+            allLatestReviews(user.accessToken, pr),
         )
-    }
 
-    private suspend fun allReviewThreads(
+    private suspend fun allLatestReviews(
         token: String,
         pr: GitHubPullRequestFields,
-    ): List<GitHubReviewThreadFields> {
-        val gone = { "Pull request ${pr.number} has gone" }
-        return pr.reviewThreads.let { list ->
-            allPages(
-                list.nodes.orEmpty().mapNotNull { it?.gitHubReviewThreadFields },
-                list.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
-            ) { before ->
-                val more =
-                    checkNotNull(
-                        query(token, GitHubMoreReviewThreadsQuery(pr.id, before))
-                            .node
-                            ?.onPullRequest
-                            ?.reviewThreads,
-                        gone,
+    ): List<GitHubLatestReviewFields> =
+        pr.latestReviews
+            ?.let { list ->
+                allPages(
+                    list.nodes.orEmpty().mapNotNull { it?.gitHubLatestReviewFields },
+                    list.pageInfo.run { endCursor.takeIf { hasNextPage } },
+                ) { after ->
+                    val more =
+                        checkNotNull(
+                            query(token, GitHubMoreLatestReviewsQuery(pr.id, after))
+                                .node
+                                ?.onPullRequest
+                                ?.latestReviews,
+                        ) {
+                            "Pull request ${pr.number} has gone"
+                        }
+                    Page(
+                        more.nodes.orEmpty().mapNotNull { it?.gitHubLatestReviewFields },
+                        more.pageInfo.run { endCursor.takeIf { hasNextPage } },
                     )
-                Page(
-                    more.nodes.orEmpty().mapNotNull { it?.gitHubReviewThreadFields },
-                    more.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
-                )
+                }
             }
-        }
-    }
-
-    private suspend fun comments(
-        token: String,
-        thread: GitHubReviewThreadFields,
-    ): List<GitHubReviewCommentFields> =
-        thread.latest.let { list ->
-            allPages(
-                list.nodes.orEmpty().mapNotNull { it?.gitHubReviewCommentFields },
-                list.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
-            ) { before ->
-                val more =
-                    checkNotNull(
-                        query(token, GitHubMoreReviewCommentsQuery(thread.id, before))
-                            .node
-                            ?.onPullRequestReviewThread
-                            ?.comments,
-                    ) {
-                        "Thread ${thread.id} has gone"
-                    }
-                Page(
-                    more.nodes.orEmpty().mapNotNull { it?.gitHubReviewCommentFields },
-                    more.pageInfo.run { startCursor.takeIf { hasPreviousPage } },
-                )
-            }
-        }
+            .orEmpty()
 
     /** One page of a GitHub list, and the cursor for the rest if there is more. */
     private class Page<T>(val items: List<T>, val more: String?)
