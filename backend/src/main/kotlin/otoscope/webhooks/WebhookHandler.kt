@@ -31,9 +31,8 @@ class WebhookHandler(private val verifier: WebhookVerifier, private val auth: Gi
             log.info("Ignored repeated webhook {} ({})", delivery, event)
             return WebhookResult.DUPLICATE
         }
-        val payload = runCatching {
-            json.parseToJsonElement(body.decodeToString()).jsonObject
-        }.getOrNull()
+        val parsed = runCatching { json.parseToJsonElement(body.decodeToString()).jsonObject }
+        val payload = parsed.getOrNull()
         val action = payload?.get("action")?.jsonPrimitive?.content
         log.info(
             "Webhook {} event={} action={} {}",
