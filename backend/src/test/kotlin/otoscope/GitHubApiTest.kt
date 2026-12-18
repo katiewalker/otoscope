@@ -108,7 +108,7 @@ class GitHubApiTest {
                     deletions = 2,
                     changedFiles = 3,
                 )
-            assertEquals(listOf(7, 8), page.changeLists.map { it.ref.changeListNumber })
+            assertEquals(listOf(7, 8), page.changeLists.map { it.about.ref.changeListNumber })
             assertEquals(samsSummary, page.changeLists[0].toSummary())
             assertEquals(listOf(false, true), page.changeLists.map { it.userIsAuthor })
         }
@@ -129,9 +129,9 @@ class GitHubApiTest {
             val cl = github.getChangeList(rin, ChangeListRef("acme", "widgets", 7))
 
             assertEquals("<p>Adds a gear.</p>", cl.descriptionHtml)
-            assertEquals(ChangeListRef("acme", "widgets", 7), cl.facts.ref)
-            assertEquals("Add a gear", cl.facts.title)
-            assertEquals(sam, cl.facts.author)
+            assertEquals(ChangeListRef("acme", "widgets", 7), cl.facts.about.ref)
+            assertEquals("Add a gear", cl.facts.about.title)
+            assertEquals(sam, cl.facts.about.author)
         }
 
     @Test
@@ -173,7 +173,7 @@ class GitHubApiTest {
                 Activity(ActivityKind.REVIEW_REQUESTED, askedAgainAt),
                 cl.facts.toSummary().lastActivity,
             )
-            assertTrue("\"after\":\"more-requests\"" in requests[1], requests[1])
+            assertTrue(""""after":"more-requests"""" in requests[1], requests[1])
         }
 
     @Test
@@ -195,14 +195,14 @@ class GitHubApiTest {
             assertEquals(
                 listOf(listOf(1), listOf(2), listOf(3)),
                 listOf(first, second, third).map { page ->
-                    page.changeLists.map { it.ref.changeListNumber }
+                    page.changeLists.map { it.about.ref.changeListNumber }
                 },
             )
             assertEquals(
                 listOf(true, true, false),
-                requests.map { USER_REQUESTED in it && "-$USER_REQUESTED" !in it },
+                requests.map { userRequested in it && "-$userRequested" !in it },
             )
-            assertTrue("\"after\":\"after-asked-1\"" in requests[1], requests[1])
+            assertTrue(""""after":"after-asked-1"""" in requests[1], requests[1])
             assertFalse("\"after\"" in requests[2], requests[2])
             assertEquals(null, third.resumeToken)
         }
@@ -216,7 +216,7 @@ class GitHubApiTest {
 
             val page = github.listChangeLists(rin, resumeToken = null)
 
-            assertEquals(listOf(3), page.changeLists.map { it.ref.changeListNumber })
+            assertEquals(listOf(3), page.changeLists.map { it.about.ref.changeListNumber })
             assertEquals(null, page.resumeToken)
         }
 
@@ -285,7 +285,7 @@ class GitHubApiTest {
                 github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
 
             assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
-            assertTrue("\"before\":\"older-threads\"" in requests[1], requests[1])
+            assertTrue(""""before":"older-threads"""" in requests[1], requests[1])
         }
 
     @Test
@@ -320,8 +320,8 @@ class GitHubApiTest {
 
             assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
             assertTrue(
-                "\"id\":\"rins-thread\"" in requests[1] &&
-                    "\"before\":\"older-comments\"" in requests[1],
+                """"id":"rins-thread"""" in requests[1] &&
+                    """"before":"older-comments"""" in requests[1],
                 requests[1],
             )
         }
@@ -355,7 +355,7 @@ class GitHubApiTest {
                 Activity(ActivityKind.REVIEW_REQUESTED, askedAgainAt),
                 list.single().lastActivity,
             )
-            assertTrue("\"before\":\"older-events\"" in requests[1], requests[1])
+            assertTrue(""""before":"older-events"""" in requests[1], requests[1])
         }
 
     // A fake GitHub GraphQL endpoint: tests queue its answers, one per request.
@@ -397,5 +397,5 @@ class GitHubApiTest {
         )
 
     // How the first GitHub search, for CLs the user is directly asked to review, picks them out.
-    private val USER_REQUESTED = "user-review-requested:@me"
+    private val userRequested = "user-review-requested:@me"
 }

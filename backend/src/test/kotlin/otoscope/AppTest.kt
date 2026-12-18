@@ -200,7 +200,7 @@ class AppTest {
         assertEquals("REQUESTED:cursor-after-this-page", page?.resumeToken)
         assertEquals(true, page?.searchLimitReached)
         assertTrue(
-            github.graphqlRequests.any { "\"after\":\"cursor-from-the-last-page\"" in it },
+            github.graphqlRequests.any { """"after":"cursor-from-the-last-page"""" in it },
             github.graphqlRequests.toString(),
         )
     }
