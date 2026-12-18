@@ -52,12 +52,12 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 
 /** Short-lived cookie holding the OAuth state between /auth/login and /auth/callback. */
-@Serializable
-data class SignInState(val state: String, val returnTo: String)
+@Serializable data class SignInState(val state: String, val returnTo: String)
 
 fun main() {
     val config = Config.fromEnv()
-    embeddedServer(Netty, port = config.port, host = "0.0.0.0") { otoscope(config) }.start(wait = true)
+    embeddedServer(Netty, port = config.port, host = "0.0.0.0") { otoscope(config) }
+        .start(wait = true)
 }
 
 /** The whole backend: sign-in, webhooks, the API and the web app's files. */
@@ -70,7 +70,14 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
     val random = SecureRandom()
 
     install(CallLogging) { filter { !it.request.path().startsWith("/assets/") } }
-    install(ContentNegotiation) { json(Json { explicitNulls = false; ignoreUnknownKeys = true }) }
+    install(ContentNegotiation) {
+        json(
+            Json {
+                explicitNulls = false
+                ignoreUnknownKeys = true
+            }
+        )
+    }
     install(Sessions) {
         cookie<SignIn>("otoscope_session") {
             cookie.httpOnly = true
@@ -94,7 +101,9 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             call.sessions.clear<SignIn>()
             call.respond(HttpStatusCode.Unauthorized, Error(e.message ?: "Not signed in"))
         }
-        exception<NotFound> { call, e -> call.respond(HttpStatusCode.NotFound, Error(e.message ?: "Not found")) }
+        exception<NotFound> { call, e ->
+            call.respond(HttpStatusCode.NotFound, Error(e.message ?: "Not found"))
+        }
         // Ktor throws this for a missing or malformed parameter, e.g. from getOrFail.
         exception<BadRequestException> { call, e ->
             call.respond(HttpStatusCode.BadRequest, Error(e.message ?: "Bad request"))
@@ -111,7 +120,10 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
         route("/auth") {
             get("/login") {
                 val state = ByteArray(24).also(random::nextBytes).toHex()
-                val returnTo = call.request.queryParameters["returnTo"]?.takeIf { it.startsWith("/") && !it.startsWith("//") } ?: "/"
+                val returnTo =
+                    call.request.queryParameters["returnTo"]?.takeIf {
+                        it.startsWith("/") && !it.startsWith("//")
+                    } ?: "/"
                 call.sessions.set(SignInState(state, returnTo))
                 call.respondRedirect(auth.authorizeUrl(state))
             }
@@ -121,7 +133,10 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
                 val code = call.request.queryParameters["code"]
                 val state = call.request.queryParameters["state"]
                 if (expected == null || code == null || state != expected.state) {
-                    call.respondText("Sign-in failed. Go back to otoscope and try again.", status = HttpStatusCode.BadRequest)
+                    call.respondText(
+                        "Sign-in failed. Go back to otoscope and try again.",
+                        status = HttpStatusCode.BadRequest,
+                    )
                     return@get
                 }
                 call.sessions.set(auth.completeSignIn(code))
@@ -149,21 +164,35 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
         }
 
         route("/api") {
-            read("GetViewer", auth) { GetViewerResponse(viewer = github.viewer(it.accessToken).person) }
+            read("GetViewer", auth) {
+                GetViewerResponse(viewer = github.viewer(it.accessToken).person)
+            }
             read("ListChangeLists", auth) {
-                val page = github.listChangeLists(it, resumeToken = request.queryParameters["resumeToken"])
+                val page =
+                    github.listChangeLists(it, resumeToken = request.queryParameters["resumeToken"])
                 ListChangeListsResponse(
-                    changeLists = page.changeLists.filter { cl -> cl.isWaitingOnUser() }.map { cl -> cl.toSummary() }
-                        .sortedByDescending { cl -> Instant.parse(cl.lastActivity.at) },
+                    changeLists =
+                        page.changeLists
+                            .filter { cl -> cl.isWaitingOnUser() }
+                            .map { cl -> cl.toSummary() }
+                            .sortedByDescending { cl -> Instant.parse(cl.lastActivity.at) },
                     resumeToken = page.resumeToken,
                     searchLimitReached = page.searchLimitReached,
                 )
             }
             read("GetChangeList", auth) {
                 val query = request.queryParameters
-                val ref = ChangeListRef(query.getOrFail("owner"), query.getOrFail("repo"), query.getOrFail<Int>("changeListNumber"))
+                val ref =
+                    ChangeListRef(
+                        query.getOrFail("owner"),
+                        query.getOrFail("repo"),
+                        query.getOrFail<Int>("changeListNumber"),
+                    )
                 val cl = github.getChangeList(it, ref)
-                GetChangeListResponse(summary = cl.facts.toSummary(), descriptionHtml = cl.descriptionHtml)
+                GetChangeListResponse(
+                    summary = cl.facts.toSummary(),
+                    descriptionHtml = cl.descriptionHtml,
+                )
             }
         }
 
@@ -182,10 +211,12 @@ private inline fun <reified T : Any> Route.read(
     name: String,
     auth: GitHubAuth,
     crossinline answer: suspend ApplicationCall.(UserTokens) -> T,
-) = get("/$name") {
-    call.respond(auth.asUser(call.sessions.get<SignIn>()) { call.answer(it) })
-}
+) =
+    get("/$name") {
+        call.respond(auth.asUser(call.sessions.get<SignIn>()) { call.answer(it) })
+    }
 
-fun defaultHttpClient() = HttpClient(CIO) {
-    install(ClientContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
-}
+fun defaultHttpClient() =
+    HttpClient(CIO) {
+        install(ClientContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+    }
