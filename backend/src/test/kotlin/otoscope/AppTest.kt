@@ -133,7 +133,7 @@ class AppTest {
     }
 
     @Test
-    fun `List the CLs waiting on the user, most recent activity first, with GitHub's cursor and search limit`() {
+    fun `List the CLs waiting on the user in GitHub's order, with GitHub's cursor and search limit`() {
         github.user =
             FakeGitHub.User(
                 id = 42,
@@ -191,14 +191,14 @@ class AppTest {
             application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
             val cookie = signIn()
             val r =
-                client.get("/api/ListChangeLists?resumeToken=REVIEWED:cursor-from-the-last-page") {
+                client.get("/api/ListChangeLists?resumeToken=cursor-from-the-last-page") {
                     header(HttpHeaders.Cookie, cookie)
                 }
             page = Json.decodeFromString<ListChangeListsResponse>(r.bodyAsText())
         }
 
-        assertEquals(listOf(2, 1), page?.changeLists?.map { it.changeList.changeListNumber })
-        assertEquals("REVIEWED:cursor-after-this-page", page?.resumeToken)
+        assertEquals(listOf(1, 2), page?.changeLists?.map { it.changeList.changeListNumber })
+        assertEquals("cursor-after-this-page", page?.resumeToken)
         assertEquals(true, page?.searchLimitReached)
         assertTrue(
             github.graphqlRequests.any { """"cursor":"cursor-from-the-last-page"""" in it },

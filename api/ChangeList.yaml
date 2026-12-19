@@ -23,7 +23,7 @@ schemas:
   ReasonForShowing:
     type: string
     description: |
-      Which group of the list the CL is in.
+      Where the user is with the CL.
       NOT_REVIEWED_YET: the user hasn't submitted a review on it.
       BACK_FOR_ANOTHER_ROUND: reviewed, and the author has since pushed, commented or asked again.
     enum: [NOT_REVIEWED_YET, BACK_FOR_ANOTHER_ROUND]
