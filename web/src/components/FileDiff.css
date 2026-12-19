@@ -1,0 +1,9 @@
+.file-diff {
+  border-bottom: 1px solid var(--line);
+}
+.file-message {
+  margin: 0;
+  padding: 8px 12px 8px 32px;
+  font-size: 13px;
+  color: var(--muted);
+}
