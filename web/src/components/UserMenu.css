@@ -1,0 +1,23 @@
+.user-menu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.user-menu img {
+  border-radius: 50%;
+}
+.link-button {
+  border: 0;
+  background: transparent;
+  padding: 0 4px;
+  min-height: 32px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--indigo);
+  cursor: pointer;
+}
+.link-button:hover {
+  color: var(--indigo-dark);
+  text-decoration: underline;
+}
