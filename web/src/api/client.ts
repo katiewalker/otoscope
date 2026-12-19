@@ -5,6 +5,7 @@ export type ChangeListSummary = components['schemas']['ChangeListSummary']
 export type ChangeListRef = components['schemas']['ChangeListRef']
 export type Person = components['schemas']['Person']
 export type Activity = components['schemas']['Activity']
+export type FileDiff = components['schemas']['FileDiff']
 export type GetChangeListResponse = components['schemas']['GetChangeListResponse']
 
 /** Typed functions for each API call, e.g. `unwrap(api.GET('/GetViewer'))`. */

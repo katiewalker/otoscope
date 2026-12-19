@@ -1,0 +1,46 @@
+# A review thread with its first 100 comments, including the viewer's own pending ones.
+fragment GitHubReviewThread on PullRequestReviewThread {
+  id
+  path
+  line
+  originalLine
+  diffSide
+  isOutdated
+  isResolved
+  viewerCanResolve
+  comments(first: 100) { ...GitHubReviewCommentPage }
+}
+
+fragment GitHubReviewCommentPage on PullRequestReviewCommentConnection {
+  pageInfo { hasNextPage endCursor }
+  nodes {
+    id
+    body
+    bodyHTML
+    createdAt
+    state
+    originalCommit { oid }
+    author { login avatarUrl ... on User { name } }
+  }
+}
+
+# A page of 100 review threads of a pull request.
+query GetGitHubReviewThreads($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $cursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { ...GitHubReviewThread }
+      }
+    }
+  }
+}
+
+# The 100 comments of a review thread after $cursor.
+query GetGitHubLaterReviewComments($id: ID!, $cursor: String!) {
+  node(id: $id) {
+    ... on PullRequestReviewThread {
+      comments(first: 100, after: $cursor) { ...GitHubReviewCommentPage }
+    }
+  }
+}
