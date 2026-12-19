@@ -136,7 +136,7 @@ class GitHubApiTest {
                 listOf(true, true, false),
                 requests.map { userRequested in it && "-$userRequested" !in it },
             )
-            assertTrue(""""after":"after-asked-1"""" in requests[1], requests[1])
+            assertTrue(""""cursor":"after-asked-1"""" in requests[1], requests[1])
             assertFalse("\"after\"" in requests[2], requests[2])
             assertEquals(null, third.resumeToken)
         }
@@ -232,7 +232,7 @@ class GitHubApiTest {
                 github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
 
             assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
-            assertTrue(""""after":"more-reviews"""" in requests[1], requests[1])
+            assertTrue(""""cursor":"more-reviews"""" in requests[1], requests[1])
         }
 
     // A fake GitHub GraphQL endpoint: tests queue its answers, one per request.
