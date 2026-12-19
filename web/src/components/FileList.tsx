@@ -1,5 +1,5 @@
 import './FileList.css'
-import type { ChangeListRef, FileDiff as FileDiffData } from '../api/client'
+import type { ChangeListRef, FileDiff as FileDiffData, Thread } from '../api/client'
 import { useOpenFiles } from '../useOpenFiles'
 import { FileDiff } from './FileDiff'
 
@@ -7,9 +7,11 @@ import { FileDiff } from './FileDiff'
 export function FileList({
   changeList,
   files,
+  threads,
 }: {
   changeList: ChangeListRef
   files: FileDiffData[]
+  threads: Thread[]
 }) {
   const { isOpen, toggle, expandAll, collapseAll } = useOpenFiles(changeList)
   return (
@@ -34,6 +36,7 @@ export function FileList({
         <FileDiff
           key={file.path}
           file={file}
+          threads={threads.filter((thread) => thread.path === file.path)}
           open={isOpen(file.path)}
           onToggle={() => {
             toggle(file.path)

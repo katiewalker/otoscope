@@ -13,7 +13,7 @@ describe('FileList', () => {
   })
 
   it('Show every file of the sample review collapsed, with the file count', () => {
-    render(<FileList changeList={changeList} files={sampleReview.files} />)
+    render(<FileList changeList={changeList} files={sampleReview.files} threads={[]} />)
 
     expect(screen.getByText('4 files')).toBeInTheDocument()
     expect(fileHeaders().map((header) => header.getAttribute('aria-expanded'))).toEqual([
@@ -26,7 +26,7 @@ describe('FileList', () => {
   })
 
   it('Show the old and new lines side by side when the user opens a modified file', async () => {
-    render(<FileList changeList={changeList} files={sampleReview.files} />)
+    render(<FileList changeList={changeList} files={sampleReview.files} threads={[]} />)
 
     await userEvent.click(screen.getByRole('button', { name: /src\/upload\.ts/ }))
 
@@ -35,7 +35,7 @@ describe('FileList', () => {
   })
 
   it('Open and close every file when the user clicks Expand all and Collapse all', async () => {
-    render(<FileList changeList={changeList} files={sampleReview.files} />)
+    render(<FileList changeList={changeList} files={sampleReview.files} threads={[]} />)
 
     await userEvent.click(screen.getByRole('button', { name: 'Expand all' }))
     const openAfterExpand = fileHeaders().map((header) => header.getAttribute('aria-expanded'))
@@ -47,11 +47,13 @@ describe('FileList', () => {
   })
 
   it('Keep a file open when the user comes back to the same CL', async () => {
-    const first = render(<FileList changeList={changeList} files={sampleReview.files} />)
+    const first = render(
+      <FileList changeList={changeList} files={sampleReview.files} threads={[]} />,
+    )
     await userEvent.click(screen.getByRole('button', { name: /src\/upload\.ts/ }))
     first.unmount()
 
-    render(<FileList changeList={changeList} files={sampleReview.files} />)
+    render(<FileList changeList={changeList} files={sampleReview.files} threads={[]} />)
 
     expect(screen.getByRole('button', { name: /src\/upload\.ts/ })).toHaveAttribute(
       'aria-expanded',
@@ -60,12 +62,18 @@ describe('FileList', () => {
   })
 
   it('Keep files collapsed in a different CL than the one the user opened them in', async () => {
-    const first = render(<FileList changeList={changeList} files={sampleReview.files} />)
+    const first = render(
+      <FileList changeList={changeList} files={sampleReview.files} threads={[]} />,
+    )
     await userEvent.click(screen.getByRole('button', { name: /src\/upload\.ts/ }))
     first.unmount()
 
     render(
-      <FileList changeList={{ ...changeList, changeListNumber: 8 }} files={sampleReview.files} />,
+      <FileList
+        changeList={{ ...changeList, changeListNumber: 8 }}
+        files={sampleReview.files}
+        threads={[]}
+      />,
     )
 
     expect(screen.getByRole('button', { name: /src\/upload\.ts/ })).toHaveAttribute(
@@ -75,13 +83,13 @@ describe('FileList', () => {
   })
 
   it('Show both paths on a renamed file', () => {
-    render(<FileList changeList={changeList} files={sampleReview.files} />)
+    render(<FileList changeList={changeList} files={sampleReview.files} threads={[]} />)
 
     expect(screen.getByText('src/send.ts → src/net/send.ts')).toBeInTheDocument()
   })
 
   it('Say a renamed file with no edits has no lines changed when the user opens it', async () => {
-    render(<FileList changeList={changeList} files={sampleReview.files} />)
+    render(<FileList changeList={changeList} files={sampleReview.files} threads={[]} />)
 
     await userEvent.click(screen.getByRole('button', { name: /src\/net\/send\.ts/ }))
 
@@ -89,7 +97,7 @@ describe('FileList', () => {
   })
 
   it('Say a binary file is not shown instead of listing lines when it is opened', async () => {
-    render(<FileList changeList={changeList} files={sampleReview.files} />)
+    render(<FileList changeList={changeList} files={sampleReview.files} threads={[]} />)
 
     await userEvent.click(screen.getByRole('button', { name: /retry-flow\.png/ }))
 
@@ -97,7 +105,7 @@ describe('FileList', () => {
   })
 
   it('Leave the old side empty on an added file', async () => {
-    render(<FileList changeList={changeList} files={sampleReview.files} />)
+    render(<FileList changeList={changeList} files={sampleReview.files} threads={[]} />)
 
     await userEvent.click(screen.getByRole('button', { name: /src\/retry\.ts/ }))
 
@@ -117,7 +125,7 @@ describe('FileList', () => {
       binary: false,
       hunks: [{ rows: [{ changed: true, old: { number: 1, text: 'removed line' } }] }],
     }
-    render(<FileList changeList={changeList} files={[deleted]} />)
+    render(<FileList changeList={changeList} files={[deleted]} threads={[]} />)
 
     await userEvent.click(screen.getByRole('button', { name: /src\/gone\.ts/ }))
 
