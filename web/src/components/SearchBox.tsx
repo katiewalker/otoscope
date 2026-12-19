@@ -6,7 +6,9 @@ export function SearchBox({ value, onChange }: { value: string; onChange: (v: st
         type="search"
         placeholder="Filter by repo, author, title"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          onChange(e.target.value)
+        }}
       />
     </label>
   )
