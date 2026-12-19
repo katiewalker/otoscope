@@ -3,7 +3,7 @@
 # GitHub needs a limit of 1 to 100 on every connection and allows 500,000 nodes a call, so
 # connections ask for 100, and the GitHubMore* queries below fetch the rest when there are more.
 # https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#node-limit
-fragment GitHubPullRequestFields on PullRequest {
+fragment GitHubPullRequest on PullRequest {
   id
   number
   title
@@ -22,60 +22,60 @@ fragment GitHubPullRequestFields on PullRequest {
   # when they last replied or commented.
   latestReviews(first: 100) {
     pageInfo { hasNextPage endCursor }
-    nodes { ...GitHubLatestReviewFields }
+    nodes { ...GitHubLatestReview }
   }
 }
 
-fragment GitHubLatestReviewFields on PullRequestReview {
+fragment GitHubLatestReview on PullRequestReview {
   author { login }
   submittedAt
 }
 
 # A page of open pull requests matching $query.
-query GitHubSearchPullRequests($query: String!, $login: String!, $after: String) {
-  search(query: $query, type: ISSUE_ADVANCED, first: 50, after: $after) {
+query GitHubSearchPullRequests($query: String!, $login: String!, $cursor: String) {
+  search(query: $query, type: ISSUE_ADVANCED, first: 50, after: $cursor) {
     issueCount
     pageInfo { hasNextPage endCursor }
-    nodes { ... on PullRequest { ...GitHubPullRequestFields } }
+    nodes { ... on PullRequest { ...GitHubPullRequest } }
   }
 }
 
 # One pull request, with its description and review requests. (The list finds whether the viewer
 # is asked to review a CL from which search found it, so only this query reads review requests.)
-query GitHubPullRequest($owner: String!, $repo: String!, $number: Int!, $login: String!) {
+query GitHubPullRequestByNumber($owner: String!, $repo: String!, $number: Int!, $login: String!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
-      ...GitHubPullRequestFields
+      ...GitHubPullRequest
       bodyHTML
       reviewRequests(first: 100) {
         pageInfo { hasNextPage endCursor }
-        nodes { ...GitHubReviewRequestFields }
+        nodes { ...GitHubReviewRequest }
       }
     }
   }
 }
 
-fragment GitHubReviewRequestFields on ReviewRequest {
+fragment GitHubReviewRequest on ReviewRequest {
   requestedReviewer { __typename ... on User { login } }
 }
 
-query GitHubMoreReviewRequests($id: ID!, $after: String!) {
+query GitHubMoreReviewRequests($id: ID!, $cursor: String!) {
   node(id: $id) {
     ... on PullRequest {
-      reviewRequests(first: 100, after: $after) {
+      reviewRequests(first: 100, after: $cursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { ...GitHubReviewRequestFields }
+        nodes { ...GitHubReviewRequest }
       }
     }
   }
 }
 
-query GitHubMoreLatestReviews($id: ID!, $after: String!) {
+query GitHubMoreLatestReviews($id: ID!, $cursor: String!) {
   node(id: $id) {
     ... on PullRequest {
-      latestReviews(first: 100, after: $after) {
+      latestReviews(first: 100, after: $cursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { ...GitHubLatestReviewFields }
+        nodes { ...GitHubLatestReview }
       }
     }
   }

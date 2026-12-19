@@ -5,19 +5,27 @@ import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListSummary
 import otoscope.api.model.ReasonForShowing
-import otoscope.github.graphql.fragment.GitHubLatestReviewFields
-import otoscope.github.graphql.fragment.GitHubPullRequestFields
+import otoscope.github.graphql.fragment.GitHubLatestReview
+import otoscope.github.graphql.fragment.GitHubPullRequest
 
 /**
  * What otoscope knows about one CL from the user's side: whether it's waiting on them, and why.
  *
  * ```
- * val facts = ChangeListFacts.fromPullRequestFields(login, pr, reviewRequested, latestReviews)
+ * val facts = ChangeListFacts.fromPullRequest(login, pullRequest, reviewRequested, latestReviews)
  * if (facts.isWaitingOnUser()) show(facts.toSummary())
  * ```
  */
-class ChangeListFacts(
-    val about: About,
+data class ChangeListFacts(
+    val id: ChangeListId,
+    val title: String,
+    val author: GitHubUser,
+    val openedAt: Instant,
+    /** When anything about the pull request last changed. */
+    val updatedAt: Instant,
+    val additions: Int,
+    val deletions: Int,
+    val changedFiles: Int,
     val userIsAuthor: Boolean,
     /** The user's latest submitted review, if any. */
     val lastReview: Review?,
@@ -27,19 +35,6 @@ class ChangeListFacts(
     /** When the author last submitted review comments, such as replies to threads. */
     val authorCommentedAt: Instant?,
 ) {
-    /** What the CL is, whoever looks at it. */
-    data class About(
-        val id: ChangeListId,
-        val title: String,
-        val author: GitHubUser,
-        val openedAt: Instant,
-        /** When anything about the pull request last changed. */
-        val updatedAt: Instant,
-        val additions: Int,
-        val deletions: Int,
-        val changedFiles: Int,
-    )
-
     data class Review(val submittedAt: Instant, val commit: String?)
 
     data class CommitPoint(val id: String, val madeAt: Instant)
@@ -52,14 +47,14 @@ class ChangeListFacts(
     fun toSummary(): ChangeListSummary {
         val (reason, activity) = reasonAndActivity()
         return ChangeListSummary(
-            changeList = about.id.toRef(),
-            title = about.title,
-            author = about.author.toPerson(),
+            changeList = id.toRef(),
+            title = title,
+            author = author.toPerson(),
             reason = reason,
             lastActivity = activity,
-            additions = about.additions,
-            deletions = about.deletions,
-            changedFiles = about.changedFiles,
+            additions = additions,
+            deletions = deletions,
+            changedFiles = changedFiles,
         )
     }
 
@@ -75,10 +70,10 @@ class ChangeListFacts(
      * Otherwise it's waiting on the author.
      */
     private fun reasonAndActivity(): Pair<ReasonForShowing, Activity> {
-        val pushedAt = latestCommit?.madeAt?.takeIf { it.isAfter(about.openedAt) }
+        val pushedAt = latestCommit?.madeAt?.takeIf { it.isAfter(openedAt) }
         val latestAuthorAction =
             pushedAt?.let { Activity(ActivityKind.PUSHED, it.toString()) }
-                ?: Activity(ActivityKind.OPENED, about.openedAt.toString())
+                ?: Activity(ActivityKind.OPENED, openedAt.toString())
         val review = lastReview ?: return ReasonForShowing.NOT_REVIEWED_YET to latestAuthorAction
         val since = review.submittedAt
         val pushed = latestCommit != null && latestCommit.id != review.commit
@@ -87,7 +82,7 @@ class ChangeListFacts(
                 add(
                     Activity(
                         ActivityKind.PUSHED,
-                        maxOf(latestCommit.madeAt, about.openedAt).toString(),
+                        maxOf(latestCommit.madeAt, openedAt).toString(),
                     ),
                 )
             authorCommentedAt
@@ -96,7 +91,7 @@ class ChangeListFacts(
             // GitHub drops a request once the user reviews, so a request now was made since then.
             // GitHub keeps no time for a request, so use the pull request's last change.
             if (reviewRequested && !pushed)
-                add(Activity(ActivityKind.REVIEW_REQUESTED, about.updatedAt.toString()))
+                add(Activity(ActivityKind.REVIEW_REQUESTED, updatedAt.toString()))
         }
         if (candidates.isEmpty()) return ReasonForShowing.WAITING_ON_AUTHOR to latestAuthorAction
         return ReasonForShowing.BACK_FOR_ANOTHER_ROUND to candidates.maxBy { Instant.parse(it.at) }
@@ -104,45 +99,43 @@ class ChangeListFacts(
 
     companion object {
         /**
-         * The facts about pull request [pr] for the user [login], who [reviewRequested] says is
+         * The facts about [pullRequest] for the user [login], who [reviewRequested] says is
          * currently asked to review it. [latestReviews] is passed in whole, because GitHub sends at
          * most 100 with the pull request; GitHubApi fetches the rest.
          */
-        fun fromPullRequestFields(
+        fun fromPullRequest(
             login: String,
-            pr: GitHubPullRequestFields,
+            pullRequest: GitHubPullRequest,
             reviewRequested: Boolean,
-            latestReviews: List<GitHubLatestReviewFields>,
+            latestReviews: List<GitHubLatestReview>,
         ): ChangeListFacts {
             val author =
-                pr.author?.let {
+                pullRequest.author?.let {
                     GitHubUser(login = it.login, name = it.onUser?.name, avatarUrl = it.avatarUrl)
                 } ?: GHOST
-            val review =
-                pr.myReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { r ->
-                    r.submittedAt?.let { Review(Instant.parse(it), r.commit?.oid) }
+            val myLatestReview =
+                pullRequest.myReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { review ->
+                    review.submittedAt?.let { Review(Instant.parse(it), review.commit?.oid) }
                 }
-            val commit = pr.commits.nodes?.filterNotNull()?.lastOrNull()?.commit
+            val latestCommit = pullRequest.commits.nodes?.filterNotNull()?.lastOrNull()?.commit
             return ChangeListFacts(
-                about =
-                    About(
-                        id =
-                            ChangeListId(
-                                owner = pr.repository.owner.login,
-                                repo = pr.repository.name,
-                                number = pr.number,
-                            ),
-                        title = pr.title,
-                        author = author,
-                        openedAt = Instant.parse(pr.createdAt),
-                        updatedAt = Instant.parse(pr.updatedAt),
-                        additions = pr.additions,
-                        deletions = pr.deletions,
-                        changedFiles = pr.changedFiles,
+                id =
+                    ChangeListId(
+                        owner = pullRequest.repository.owner.login,
+                        repo = pullRequest.repository.name,
+                        number = pullRequest.number,
                     ),
+                title = pullRequest.title,
+                author = author,
+                openedAt = Instant.parse(pullRequest.createdAt),
+                updatedAt = Instant.parse(pullRequest.updatedAt),
+                additions = pullRequest.additions,
+                deletions = pullRequest.deletions,
+                changedFiles = pullRequest.changedFiles,
                 userIsAuthor = author.login.equals(login, ignoreCase = true),
-                lastReview = review,
-                latestCommit = commit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
+                lastReview = myLatestReview,
+                latestCommit =
+                    latestCommit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
                 reviewRequested = reviewRequested,
                 authorCommentedAt =
                     latestReviews

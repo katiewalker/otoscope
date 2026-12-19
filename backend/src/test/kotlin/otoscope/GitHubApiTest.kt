@@ -79,10 +79,11 @@ class GitHubApiTest {
                     title = "Add a gear",
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
-                    additions = 10,
-                    deletions = 2,
-                    changedFiles = 3,
-                )
+                ) {
+                    additions = 10
+                    deletions = 2
+                    changedFiles = 3
+                }
             val rinsOwnCl =
                 pullRequest(
                     number = 8,
@@ -106,7 +107,7 @@ class GitHubApiTest {
                     deletions = 2,
                     changedFiles = 3,
                 )
-            assertEquals(listOf(7, 8), page.changeLists.map { it.about.id.number })
+            assertEquals(listOf(7, 8), page.changeLists.map { it.id.number })
             assertEquals(samsSummary, page.changeLists[0].toSummary())
             assertEquals(listOf(false, true), page.changeLists.map { it.userIsAuthor })
         }
@@ -127,9 +128,9 @@ class GitHubApiTest {
             val cl = github.getChangeList(rin, ChangeListId("acme", "widgets", 7))
 
             assertEquals("<p>Adds a gear.</p>", cl.descriptionHtml)
-            assertEquals(ChangeListId("acme", "widgets", 7), cl.facts.about.id)
-            assertEquals("Add a gear", cl.facts.about.title)
-            assertEquals(sam, cl.facts.about.author)
+            assertEquals(ChangeListId("acme", "widgets", 7), cl.facts.id)
+            assertEquals("Add a gear", cl.facts.title)
+            assertEquals(sam, cl.facts.author)
         }
 
     @Test
@@ -155,9 +156,10 @@ class GitHubApiTest {
                     title = "Add a gear",
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
-                    updatedAt = changedAt,
-                    myReview = review(at = "2026-12-02T00:00:00Z", onCommit = "first-commit"),
-                )
+                ) {
+                    updatedAt = changedAt
+                    myReview = review(at = "2026-12-02T00:00:00Z", onCommit = "first-commit")
+                }
             val firstRequests = firstPage(moreCursor = "more-requests", requested("kai-reviewer"))
             answers +=
                 """{"data":{"repository":{"pullRequest":${pr.trimEnd().dropLast(1)},"bodyHTML":"","reviewRequests":$firstRequests}}}}"""
@@ -170,7 +172,7 @@ class GitHubApiTest {
                 Activity(ActivityKind.REVIEW_REQUESTED, changedAt),
                 cl.facts.toSummary().lastActivity,
             )
-            assertTrue(""""after":"more-requests"""" in requests[1], requests[1])
+            assertTrue(""""cursor":"more-requests"""" in requests[1], requests[1])
         }
 
     @Test
@@ -192,14 +194,14 @@ class GitHubApiTest {
             assertEquals(
                 listOf(listOf(1), listOf(2), listOf(3)),
                 listOf(first, second, third).map { page ->
-                    page.changeLists.map { it.about.id.number }
+                    page.changeLists.map { it.id.number }
                 },
             )
             assertEquals(
                 listOf(true, true, false),
                 requests.map { userRequested in it && "-$userRequested" !in it },
             )
-            assertTrue(""""after":"after-asked-1"""" in requests[1], requests[1])
+            assertTrue(""""cursor":"after-asked-1"""" in requests[1], requests[1])
             assertFalse("\"after\"" in requests[2], requests[2])
             assertEquals(null, third.resumeToken)
         }
@@ -213,7 +215,7 @@ class GitHubApiTest {
 
             val page = github.listChangeLists(rin, resumeToken = null)
 
-            assertEquals(listOf(3), page.changeLists.map { it.about.id.number })
+            assertEquals(listOf(3), page.changeLists.map { it.id.number })
             assertEquals(null, page.resumeToken)
         }
 
@@ -228,18 +230,20 @@ class GitHubApiTest {
                     title = "Asked again",
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
-                    updatedAt = changedAt,
-                    myReview = review(at = reviewedAt, onCommit = "first-commit"),
-                )
+                ) {
+                    updatedAt = changedAt
+                    myReview = review(at = reviewedAt, onCommit = "first-commit")
+                }
             val notAsked =
                 pullRequest(
                     number = 2,
                     title = "Not asked",
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
-                    updatedAt = changedAt,
-                    myReview = review(at = reviewedAt, onCommit = "first-commit"),
-                )
+                ) {
+                    updatedAt = changedAt
+                    myReview = review(at = reviewedAt, onCommit = "first-commit")
+                }
             answers += searchPage(found = 1, hasNextPage = false, endCursor = null, askedAgain)
             answers += searchPage(found = 1, hasNextPage = false, endCursor = null, notAsked)
 
@@ -280,10 +284,11 @@ class GitHubApiTest {
                     title = "Add a gear",
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
-                    myReview = review(at = reviewedAt, onCommit = "first-commit"),
+                ) {
+                    myReview = review(at = reviewedAt, onCommit = "first-commit")
                     latestReviews =
-                        firstPage(moreCursor = "more-reviews", latestReview(rin.login, reviewedAt)),
-                )
+                        firstPage(moreCursor = "more-reviews", latestReview(rin.login, reviewedAt))
+                }
             answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
             answers +=
                 """{"data":{"node":{"__typename":"PullRequest","latestReviews":${firstPage(moreCursor = null, latestReview(sam.login, samRepliedAt))}}}}"""
@@ -292,7 +297,7 @@ class GitHubApiTest {
                 github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
 
             assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
-            assertTrue(""""after":"more-reviews"""" in requests[1], requests[1])
+            assertTrue(""""cursor":"more-reviews"""" in requests[1], requests[1])
         }
 
     // A fake GitHub GraphQL endpoint: tests queue its answers, one per request.

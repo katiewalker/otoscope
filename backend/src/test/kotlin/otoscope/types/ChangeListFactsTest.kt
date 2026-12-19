@@ -130,22 +130,19 @@ class ChangeListFactsTest {
         authorCommentedAt: Instant? = null,
     ) =
         ChangeListFacts(
-            about =
-                ChangeListFacts.About(
-                    id = ChangeListId("acme", "widgets", 1),
-                    title = "Add a gear",
-                    author =
-                        GitHubUser(
-                            login = "sam-author",
-                            name = null,
-                            avatarUrl = "https://example.com/a.png",
-                        ),
-                    openedAt = openedAt,
-                    updatedAt = updatedAt,
-                    additions = 10,
-                    deletions = 2,
-                    changedFiles = 3,
+            id = ChangeListId("acme", "widgets", 1),
+            title = "Add a gear",
+            author =
+                GitHubUser(
+                    login = "sam-author",
+                    name = null,
+                    avatarUrl = "https://example.com/a.png",
                 ),
+            openedAt = openedAt,
+            updatedAt = updatedAt,
+            additions = 10,
+            deletions = 2,
+            changedFiles = 3,
             userIsAuthor = userIsAuthor,
             lastReview =
                 reviewedAt?.let {
