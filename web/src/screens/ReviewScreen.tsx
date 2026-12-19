@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ApiError } from '../api/client'
 import { changeListQuery } from '../api/queries'
+import { FileList } from '../components/FileList'
 import { SignedIn } from '../components/SignedIn'
 import { reviewRoute } from '../router'
 
@@ -51,6 +52,9 @@ function ReviewScreenBody() {
         </p>
       )}
       {changeListDetails.data && <Description html={changeListDetails.data.descriptionHtml} />}
+      {changeListDetails.data?.files && (
+        <FileList changeList={changeList} files={changeListDetails.data.files} />
+      )}
     </div>
   )
 }

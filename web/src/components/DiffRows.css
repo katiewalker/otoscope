@@ -1,0 +1,37 @@
+.diff-rows {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+.diff-rows tbody + tbody {
+  border-top: 1px dashed var(--line);
+}
+.diff-rows td {
+  padding: 0 8px;
+  vertical-align: top;
+}
+.diff-rows .line-number {
+  width: 48px;
+  text-align: right;
+  color: var(--muted);
+  user-select: none;
+}
+.diff-rows .line-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff-rows .line-text.old {
+  border-right: 1px solid var(--line);
+}
+.diff-rows .removed {
+  background: color-mix(in srgb, var(--removed) 10%, transparent);
+}
+.diff-rows .added {
+  background: color-mix(in srgb, var(--added) 10%, transparent);
+}
+.diff-rows .empty {
+  background: var(--paper-2);
+}
