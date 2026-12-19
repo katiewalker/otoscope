@@ -21,14 +21,24 @@ export function matchesSearch(cl: ChangeListSummary, text: string): boolean {
  * The loaded CLs that match the search, in the order the backend sent them, and how many there are:
  * "12", or "12+" while [more] pages could add to it.
  */
-export function filterChangeLists(all: ChangeListSummary[], search: string, more: boolean): {
+export function filterChangeLists(
+  all: ChangeListSummary[],
+  search: string,
+  more: boolean,
+): {
   changeLists: ChangeListSummary[]
   count: string
   empty: EmptyMessage
 } {
   const changeLists = all.filter((cl) => matchesSearch(cl, search))
   const empty: EmptyMessage =
-    all.length === 0 ? (more ? 'none' : 'nothing-waiting') : changeLists.length === 0 ? 'no-match' : 'none'
+    all.length === 0
+      ? more
+        ? 'none'
+        : 'nothing-waiting'
+      : changeLists.length === 0
+        ? 'no-match'
+        : 'none'
   return { changeLists, count: `${changeLists.length}${more ? '+' : ''}`, empty }
 }
 
@@ -54,7 +64,11 @@ function relativeTime(then: number, now: number): string {
   const d = Math.floor(h / 24)
   if (d === 1) return 'yesterday'
   if (d < 30) return `${d} days ago`
-  return new Date(then).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+  return new Date(then).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
 }
 
 /**
@@ -65,8 +79,19 @@ export function useChangeListsScreen(search: string) {
   const q = useInfiniteQuery(changeListsQuery)
   const pages = q.data?.pages
   const model = pages && {
-    ...filterChangeLists(pages.flatMap((p) => p.changeLists), search, q.hasNextPage),
+    ...filterChangeLists(
+      pages.flatMap((p) => p.changeLists),
+      search,
+      q.hasNextPage,
+    ),
     searchLimitReached: pages.some((p) => p.searchLimitReached),
   }
-  return { ...q, model }
+  return {
+    model,
+    error: q.error,
+    isPending: q.isPending,
+    hasNextPage: q.hasNextPage,
+    fetchNextPage: q.fetchNextPage,
+    isFetchingNextPage: q.isFetchingNextPage,
+  }
 }

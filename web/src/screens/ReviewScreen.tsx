@@ -21,7 +21,15 @@ function ReviewScreenBody() {
     <div className="screen">
       <header className="top-bar review-header">
         <Link to="/" className="back-link" aria-label="Back to pending reviews">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            aria-hidden="true"
+          >
             <path d="M10 3L5 8l5 5" />
           </svg>
         </Link>
@@ -49,5 +57,11 @@ function ReviewScreenBody() {
 /** GitHub has already made this HTML safe, so it's shown as it is. */
 function Description({ html }: { html: string }) {
   if (!html.trim()) return <section className="description empty">No description.</section>
-  return <section className="description" aria-label="Description" dangerouslySetInnerHTML={{ __html: html }} />
+  return (
+    <section
+      className="description"
+      aria-label="Description"
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  )
 }
