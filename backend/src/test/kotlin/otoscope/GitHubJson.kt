@@ -13,8 +13,8 @@ object GitHubJson {
         """{"data":{"search":{"issueCount":$found,"pageInfo":{"hasNextPage":$hasNextPage,"endCursor":${endCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}}}"""
 
     /**
-     * A pull request in acme/widgets with one commit from before it was opened.
-     * Set anything else in [build]; by default no one has reviewed it or asked the user to.
+     * A pull request in acme/widgets with one commit from before it was opened. Set anything else
+     * in [build]; by default no one has reviewed it or asked the user to.
      *
      * ```
      * pullRequest(7, "Add a gear", sam, openedAt = "2026-12-01T00:00:00Z") {
