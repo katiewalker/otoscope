@@ -68,11 +68,12 @@ class GitHubApi(http: HttpClient) {
                 .orEmpty()
                 .mapNotNull { it?.onPullRequest?.gitHubPullRequest }
                 .map { pullRequest ->
+                    val latestReviews = fetchAllLatestReviews(user.accessToken, pullRequest)
                     ChangeListFacts.fromPullRequest(
                         user.login,
                         pullRequest,
                         reviewRequested = position.search == Search.REQUESTED,
-                        allLatestReviews(user.accessToken, pullRequest),
+                        latestReviews,
                     )
                 }
         val nextPosition =
@@ -89,7 +90,7 @@ class GitHubApi(http: HttpClient) {
     }
 
     /** All of [pullRequest]'s latest reviews, fetching the rest when GitHub sent only 100. */
-    private suspend fun allLatestReviews(
+    private suspend fun fetchAllLatestReviews(
         accessToken: String,
         pullRequest: GitHubPullRequest,
     ): List<GitHubLatestReview> {
@@ -133,16 +134,18 @@ class GitHubApi(http: HttpClient) {
     }
 
     /**
-     * The GitHub searches that find the user's CLs, run one after the other. They need search type
-     * ISSUE_ADVANCED: the older ISSUE type returns nothing for OR queries (found in M0).
+     * The GitHub searches that find the user's CLs. listChangeLists runs them in order, and its
+     * `resumeToken` says which search to carry on with, so callers never choose one.
      */
     private enum class Search(val query: String) {
+        /** CLs the user is asked to review. */
         REQUESTED("is:open is:pr user-review-requested:@me sort:updated-desc"),
-        // Includes CLs that only a team the user is in is asked to review.
-        OTHERS(
-            "is:open is:pr (review-requested:@me OR reviewed-by:@me) -user-review-requested:@me" +
-                " sort:updated-desc",
-        );
+
+        /**
+         * CLs the user has reviewed, which may be back for another round. Leaves out the ones
+         * REQUESTED already listed.
+         */
+        REVIEWED("is:open is:pr reviewed-by:@me -user-review-requested:@me sort:updated-desc");
 
         /** The search to run when this one runs out, or null for the last. */
         val nextSearch: Search?
