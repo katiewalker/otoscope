@@ -30,7 +30,10 @@ describe('matchesSearch', () => {
 
 describe('filterChangeLists', () => {
   const updatedLater = cl(1, { title: 'Fix Safari' })
-  const reviewed = cl(2, { reason: 'BACK_FOR_ANOTHER_ROUND', lastActivity: { kind: 'PUSHED', at: '2026-12-02T00:00:00Z' } })
+  const reviewed = cl(2, {
+    reason: 'BACK_FOR_ANOTHER_ROUND',
+    lastActivity: { kind: 'PUSHED', at: '2026-12-02T00:00:00Z' },
+  })
   const updatedFirst = cl(3)
   const all = [updatedLater, reviewed, updatedFirst]
 
@@ -75,10 +78,26 @@ describe('activityText', () => {
   const now = Date.parse('2026-12-03T12:00:00Z')
 
   it.each([
-    ['say minutes ago for under an hour', { kind: 'OPENED', at: '2026-12-03T11:20:00Z' }, 'opened 40m ago'],
-    ['say hours ago for earlier today', { kind: 'PUSHED', at: '2026-12-03T10:00:00Z' }, 'pushed 2h ago'],
-    ['say yesterday for the day before', { kind: 'REPLIED', at: '2026-12-02T10:00:00Z' }, 'replied yesterday'],
-    ['say days ago for older activity, and "asked again" for a review request', { kind: 'REVIEW_REQUESTED', at: '2026-11-30T10:00:00Z' }, 'asked again 3 days ago'],
+    [
+      'say minutes ago for under an hour',
+      { kind: 'OPENED', at: '2026-12-03T11:20:00Z' },
+      'opened 40m ago',
+    ],
+    [
+      'say hours ago for earlier today',
+      { kind: 'PUSHED', at: '2026-12-03T10:00:00Z' },
+      'pushed 2h ago',
+    ],
+    [
+      'say yesterday for the day before',
+      { kind: 'REPLIED', at: '2026-12-02T10:00:00Z' },
+      'replied yesterday',
+    ],
+    [
+      'say days ago for older activity, and "asked again" for a review request',
+      { kind: 'REVIEW_REQUESTED', at: '2026-11-30T10:00:00Z' },
+      'asked again 3 days ago',
+    ],
   ] as const)('%s', (_, activity, expected) => {
     const text = activityText(activity, now)
 
@@ -94,7 +113,9 @@ function cl(n: number, over: Partial<ChangeListSummary> = {}): ChangeListSummary
     author: { username: 'sam-author', name: 'Sam Ortega', avatarUrl: '' },
     reason: 'NOT_REVIEWED_YET',
     lastActivity: { kind: 'OPENED', at: '2026-12-01T00:00:00Z' },
-    additions: 1, deletions: 1, changedFiles: 1,
+    additions: 1,
+    deletions: 1,
+    changedFiles: 1,
     ...over,
   }
 }

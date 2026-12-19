@@ -12,7 +12,8 @@ export const viewerQuery = queryOptions({
 /** The CL list, a page at a time: each page's resumeToken fetches the one after it. */
 export const changeListsQuery = infiniteQueryOptions({
   queryKey: ['ListChangeLists'],
-  queryFn: ({ pageParam }) => unwrap(api.GET('/ListChangeLists', { params: { query: { resumeToken: pageParam } } })),
+  queryFn: ({ pageParam }) =>
+    unwrap(api.GET('/ListChangeLists', { params: { query: { resumeToken: pageParam } } })),
   initialPageParam: undefined as string | undefined,
   getNextPageParam: (last) => last.resumeToken ?? undefined,
 })
