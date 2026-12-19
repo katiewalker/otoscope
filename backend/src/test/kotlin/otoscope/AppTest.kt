@@ -20,6 +20,12 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import otoscope.GitHubJson.pullRequest
+import otoscope.GitHubJson.review
+import otoscope.GitHubJson.searchPage
+import otoscope.api.model.ListChangeListsResponse
+import otoscope.api.model.Person
 
 class AppTest {
     @Test
@@ -124,6 +130,80 @@ class AppTest {
 
         assertEquals(HttpStatusCode.Unauthorized, r.status)
         assertTrue("message" in r.bodyAsText())
+    }
+
+    @Test
+    fun `List the CLs waiting on the user in GitHub's order, with GitHub's cursor and search limit`() {
+        github.user =
+            FakeGitHub.User(
+                id = 42,
+                login = "rin-reviewer",
+                name = "Rin Reviewer",
+                avatarUrl = "https://avatars.example/rin.png",
+            )
+        val sam =
+            Person(
+                username = "sam-author",
+                name = "Sam Ortega",
+                avatarUrl = "https://avatars.example/sam.png",
+            )
+        val rin =
+            Person(
+                username = "rin-reviewer",
+                name = "Rin Reviewer",
+                avatarUrl = "https://avatars.example/rin.png",
+            )
+        github.searchPage =
+            searchPage(
+                found = 1001,
+                hasNextPage = true,
+                endCursor = "cursor-after-this-page",
+                pullRequest(
+                    number = 1,
+                    title = "Opened first",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                ),
+                pullRequest(
+                    number = 2,
+                    title = "Opened later",
+                    author = sam,
+                    openedAt = "2026-12-03T00:00:00Z",
+                ),
+                pullRequest(
+                    number = 3,
+                    title = "Rin's own",
+                    author = rin,
+                    openedAt = "2026-12-04T00:00:00Z",
+                ),
+                pullRequest(
+                    number = 4,
+                    title = "Reviewed, nothing new",
+                    author = sam,
+                    openedAt = "2026-12-04T00:00:00Z",
+                ) {
+                    myReview = review(at = "2026-12-05T00:00:00Z", onCommit = "first-commit")
+                },
+            )
+
+        var page: ListChangeListsResponse? = null
+        testApplication {
+            application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+            val cookie = signIn()
+            val r =
+                client.get("/api/ListChangeLists?resumeToken=cursor-from-the-last-page") {
+                    header(HttpHeaders.Cookie, cookie)
+                }
+            page = Json.decodeFromString<ListChangeListsResponse>(r.bodyAsText())
+        }
+
+        assertEquals(listOf(1, 2), page?.changeLists?.map { it.changeList.changeListNumber })
+        assertEquals("cursor-after-this-page", page?.resumeToken)
+        assertEquals(true, page?.searchLimitReached)
+        assertTrue(
+            github.graphqlRequests.any { """"cursor":"cursor-from-the-last-page"""" in it },
+            github.graphqlRequests.toString(),
+        )
     }
 
     @Test

@@ -37,10 +37,16 @@ sourceSets.main { kotlin.srcDir(apiModels.map { it.dir("src/main/kotlin") }) }
 
 tasks.compileKotlin { dependsOn(tasks.openApiGenerate) }
 
+// The spec is split across api/*.yaml, so regenerate when any of them changes, not just
+// otoscope.yaml.
+tasks.openApiGenerate { inputs.dir(rootProject.file("api")) }
+
 apollo {
     service("github") {
         packageName.set("otoscope.github.graphql")
+        mapScalar("DateTime", "kotlin.String")
         mapScalar("URI", "kotlin.String")
+        mapScalar("GitObjectID", "kotlin.String")
         // Refresh GitHub's schema with:
         //   GITHUB_TOKEN=$(gh auth token) ./gradlew
         // :backend:downloadGithubApolloSchemaFromIntrospection

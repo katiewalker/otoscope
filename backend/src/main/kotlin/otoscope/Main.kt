@@ -41,6 +41,7 @@ import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import otoscope.api.model.Error
 import otoscope.api.model.GetViewerResponse
+import otoscope.api.model.ListChangeListsResponse
 import otoscope.webhooks.WebhookHandler
 import otoscope.webhooks.WebhookResult
 import otoscope.webhooks.WebhookVerifier
@@ -87,6 +88,18 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
         route("/api") {
             read("GetViewer", auth) {
                 GetViewerResponse(viewer = github.viewer(it.accessToken).person)
+            }
+            read("ListChangeLists", auth) {
+                val page =
+                    github.listChangeLists(it, resumeToken = request.queryParameters["resumeToken"])
+                ListChangeListsResponse(
+                    changeLists =
+                        page.changeLists
+                            .filter { cl -> cl.isWaitingOnUser() }
+                            .map { cl -> cl.toSummary() },
+                    resumeToken = page.resumeToken,
+                    searchLimitReached = page.searchLimitReached,
+                )
             }
         }
 

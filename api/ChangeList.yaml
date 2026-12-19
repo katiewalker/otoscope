@@ -1,0 +1,43 @@
+# ChangeList: the types that describe a change list. Referenced from the call files.
+schemas:
+  ChangeListRef:
+    description: One CL, as in github.com/<owner>/<repo>/pull/<changeListNumber>
+    type: object
+    required: [owner, repo, changeListNumber]
+    properties:
+      owner: { type: string, description: 'Who owns the repo, e.g. "katiewalker" (not the CL''s author)' }
+      repo: { type: string, description: 'e.g. "otoscope"' }
+      changeListNumber: { type: integer, format: int32, description: "The CL's number in that repo" }
+  ChangeListSummary:
+    type: object
+    required: [changeList, title, author, reason, lastActivity, additions, deletions, changedFiles]
+    properties:
+      changeList: { $ref: '#/schemas/ChangeListRef' }
+      title: { type: string }
+      author: { $ref: 'otoscope.yaml#/components/schemas/Person' }
+      reason: { $ref: '#/schemas/ReasonForShowing' }
+      lastActivity: { $ref: '#/schemas/Activity' }
+      additions: { type: integer, format: int32, description: Lines added across the whole CL }
+      deletions: { type: integer, format: int32, description: Lines removed across the whole CL }
+      changedFiles: { type: integer, format: int32 }
+  ReasonForShowing:
+    type: string
+    description: |
+      Where the user is with the CL.
+      NOT_REVIEWED_YET: the user hasn't submitted a review on it.
+      BACK_FOR_ANOTHER_ROUND: reviewed, and the author has since pushed, commented or asked again.
+    enum: [NOT_REVIEWED_YET, BACK_FOR_ANOTHER_ROUND]
+  Activity:
+    type: object
+    required: [kind, at]
+    properties:
+      kind: { $ref: '#/schemas/ActivityKind' }
+      at: { type: string, format: date-time }
+  ActivityKind:
+    type: string
+    description: |
+      The latest thing the author did that puts the CL on the user's list.
+      OPENED: the author opened the CL. PUSHED: the author pushed new commits.
+      REPLIED: the author commented in a review, such as replying to a thread.
+      REVIEW_REQUESTED: the author asked the user to review again, with no new commits.
+    enum: [OPENED, PUSHED, REPLIED, REVIEW_REQUESTED]

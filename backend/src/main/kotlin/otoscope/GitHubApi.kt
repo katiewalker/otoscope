@@ -1,13 +1,20 @@
 package otoscope
 
 import com.apollographql.apollo.ApolloClient
+import com.apollographql.apollo.api.Optional
 import com.apollographql.apollo.api.Query
 import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
 import io.ktor.http.HttpStatusCode
 import otoscope.api.model.Person
-import otoscope.github.graphql.ViewerQuery
+import otoscope.github.graphql.GitHubMoreLatestReviewsQuery
+import otoscope.github.graphql.GitHubSearchPullRequestsQuery
+import otoscope.github.graphql.GitHubViewerQuery
+import otoscope.github.graphql.fragment.GitHubLatestReview
+import otoscope.github.graphql.fragment.GitHubPullRequest
+import otoscope.types.ChangeListFacts
+import otoscope.types.ChangeListPage
 
 /**
  * GitHub's GraphQL API, called with a user's access token. Nothing is cached, so losing access on
@@ -16,6 +23,7 @@ import otoscope.github.graphql.ViewerQuery
  * ```
  * val github = GitHubApi(http)
  * val me: Person = github.viewer(accessToken).person
+ * val firstPage = github.listChangeLists(user, resumeToken = null)
  * ```
  */
 class GitHubApi(http: HttpClient) {
@@ -29,7 +37,7 @@ class GitHubApi(http: HttpClient) {
     data class Viewer(val id: Long, val person: Person)
 
     suspend fun viewer(accessToken: String): Viewer {
-        val viewer = query(accessToken, ViewerQuery()).viewer
+        val viewer = query(accessToken, GitHubViewerQuery()).viewer
         val id =
             checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
         return Viewer(
@@ -38,13 +46,71 @@ class GitHubApi(http: HttpClient) {
         )
     }
 
+    /**
+     * One page of the CLs the user is asked to review or has reviewed: up to 50, most recently
+     * updated first. `resumeToken` came from the previous page; null if requesting the first page.
+     */
+    suspend fun listChangeLists(user: UserTokens, resumeToken: String?): ChangeListPage {
+        val results =
+            query(
+                    user.accessToken,
+                    GitHubSearchPullRequestsQuery(
+                        SEARCH,
+                        user.login,
+                        Optional.presentIfNotNull(resumeToken),
+                    ),
+                )
+                .search
+        val changeLists =
+            results.nodes
+                .orEmpty()
+                .mapNotNull { it?.onPullRequest?.gitHubPullRequest }
+                .map { pullRequest ->
+                    val latestReviews = fetchAllLatestReviews(user.accessToken, pullRequest)
+                    ChangeListFacts.fromPullRequest(user.login, pullRequest, latestReviews)
+                }
+        return ChangeListPage(
+            changeLists = changeLists,
+            resumeToken = results.pageInfo.endCursor.takeIf { results.pageInfo.hasNextPage },
+            searchLimitReached = results.issueCount > SEARCH_LIMIT,
+        )
+    }
+
+    /** All of [pullRequest]'s latest reviews, fetching the rest when GitHub sent only 100. */
+    private suspend fun fetchAllLatestReviews(
+        accessToken: String,
+        pullRequest: GitHubPullRequest,
+    ): List<GitHubLatestReview> {
+        val firstPage = pullRequest.latestReviews
+        val reviews =
+            firstPage?.nodes.orEmpty().mapNotNull { it?.gitHubLatestReview }.toMutableList()
+        var nextPageCursor = firstPage?.pageInfo?.run { endCursor.takeIf { hasNextPage } }
+        while (nextPageCursor != null) {
+            val nextPage =
+                checkNotNull(
+                    query(accessToken, GitHubMoreLatestReviewsQuery(pullRequest.id, nextPageCursor))
+                        .node
+                        ?.onPullRequest
+                        ?.latestReviews,
+                ) {
+                    "Pull request ${pullRequest.number} has gone"
+                }
+            reviews += nextPage.nodes.orEmpty().mapNotNull { it?.gitHubLatestReview }
+            nextPageCursor = nextPage.pageInfo.run { endCursor.takeIf { hasNextPage } }
+        }
+        return reviews
+    }
+
     private suspend fun <D : Query.Data> query(accessToken: String, query: Query<D>): D {
         val response =
             apollo.query(query).addHttpHeader("Authorization", "Bearer $accessToken").execute()
-        response.exception?.let { e ->
-            if (e is ApolloHttpException && e.statusCode == HttpStatusCode.Unauthorized.value)
+        response.exception?.let { exception ->
+            if (
+                exception is ApolloHttpException &&
+                    exception.statusCode == HttpStatusCode.Unauthorized.value
+            )
                 throw NotSignedIn("GitHub rejected the token")
-            throw e
+            throw exception
         }
         response.errors
             ?.takeIf { it.isNotEmpty() }
@@ -52,5 +118,16 @@ class GitHubApi(http: HttpClient) {
                 error("GitHub GraphQL errors: ${errors.joinToString { it.message }}")
             }
         return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
+    }
+
+    private companion object {
+        // The CLs the user is asked to review or has reviewed. OR needs search type
+        // ISSUE_ADVANCED; the older ISSUE type returns nothing for it (found in M0).
+        const val SEARCH =
+            "is:open is:pr (user-review-requested:@me OR reviewed-by:@me) sort:updated-desc"
+
+        // GitHub search returns at most 1,000 results:
+        // https://docs.github.com/en/graphql/reference/search
+        const val SEARCH_LIMIT = 1000
     }
 }

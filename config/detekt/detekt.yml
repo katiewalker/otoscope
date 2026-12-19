@@ -7,3 +7,10 @@ style:
     excludes: ['**/test/**']
   ReturnCount:
     excludeGuardClauses: true
+complexity:
+  # Test builders take many defaulted parameters, and a test reads best as one function from set-up
+  # to check, so these two only apply to production code.
+  LongParameterList:
+    excludes: ['**/test/**']
+  LongMethod:
+    excludes: ['**/test/**']

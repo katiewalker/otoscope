@@ -15,8 +15,8 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 
 /**
- * A fake GitHub that answers sign-in, token refresh and the viewer query with what the test sets.
- * Pass [http] to the code under test.
+ * A fake GitHub that answers sign-in, token refresh, the viewer query and the pull request search
+ * with what the test sets. Pass [http] to the code under test.
  *
  * ```
  * val github = FakeGitHub()
@@ -39,6 +39,12 @@ class FakeGitHub {
 
     /** The tokens GitHub gives for a refresh token, or null to reject it as bad_refresh_token. */
     var refreshTokens: Tokens? = Tokens(access = "ghu_from_refresh", refresh = "ghr_from_refresh")
+
+    /** What the pull request search answers, built with [GitHubJson.searchPage]. */
+    var searchPage = GitHubJson.searchPage(found = 0, hasNextPage = false, endCursor = null)
+
+    /** The GraphQL requests otoscope sent, as JSON. */
+    val graphqlRequests = mutableListOf<String>()
 
     /** How many times otoscope asked to refresh. */
     var refreshes = 0
@@ -72,11 +78,15 @@ class FakeGitHub {
                 } else {
                     respond(signInTokens.json(), headers = JSON)
                 }
-            "/graphql" ->
-                respond(
-                    """{"data":{"viewer":{"databaseId":${user.id},"login":"${user.login}","name":"${user.name}","avatarUrl":"${user.avatarUrl}"}}}""",
-                    headers = JSON,
-                )
+            "/graphql" -> {
+                val request = req.body.toByteArray().decodeToString()
+                graphqlRequests += request
+                val answer =
+                    if ("GitHubSearchPullRequests" in request) searchPage
+                    else
+                        """{"data":{"viewer":{"databaseId":${user.id},"login":"${user.login}","name":"${user.name}","avatarUrl":"${user.avatarUrl}"}}}"""
+                respond(answer, headers = JSON)
+            }
             else -> respond("", HttpStatusCode.NotFound)
         }
 

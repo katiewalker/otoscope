@@ -3,20 +3,33 @@ package otoscope
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import otoscope.GitHubJson.firstPage
+import otoscope.GitHubJson.latestReview
+import otoscope.GitHubJson.pullRequest
+import otoscope.GitHubJson.review
+import otoscope.GitHubJson.searchPage
+import otoscope.api.model.Activity
+import otoscope.api.model.ActivityKind
+import otoscope.api.model.ChangeListRef
+import otoscope.api.model.ChangeListSummary
 import otoscope.api.model.Person
+import otoscope.api.model.ReasonForShowing
 
 class GitHubApiTest {
     @Test
     fun `Send the user's token to GitHub, and return who GitHub says they are`() =
         runBlocking<Unit> {
-            answer =
+            answers +=
                 """{"data":{"viewer":{"databaseId":42,"login":"rin-reviewer","name":"Rin Reviewer","avatarUrl":"https://avatars.example/rin.png"}}}"""
 
             val viewer = github.viewer(accessToken = "ghu_rin")
@@ -38,7 +51,7 @@ class GitHubApiTest {
     @Test
     fun `Throw NotSignedIn when GitHub rejects the token`() {
         status = HttpStatusCode.Unauthorized
-        answer = """{"message":"Bad credentials"}"""
+        answers += """{"message":"Bad credentials"}"""
 
         val error = runCatching { runBlocking { github.viewer("ghu_revoked") } }.exceptionOrNull()
 
@@ -47,7 +60,7 @@ class GitHubApiTest {
 
     @Test
     fun `Fail the call when GitHub answers with GraphQL errors`() {
-        answer = """{"data":null,"errors":[{"message":"Something went wrong"}]}"""
+        answers += """{"data":null,"errors":[{"message":"Something went wrong"}]}"""
 
         val e = runCatching { runBlocking { github.viewer("ghu_rin") } }.exceptionOrNull()
 
@@ -55,19 +68,192 @@ class GitHubApiTest {
         assertEquals("GitHub GraphQL errors: Something went wrong", e.message)
     }
 
-    // A fake GitHub GraphQL endpoint: tests set its answer.
+    @Test
+    fun `Turn each pull request on a search page into the user's facts about it`() =
+        runBlocking<Unit> {
+            val samsCl =
+                pullRequest(
+                    number = 7,
+                    title = "Add a gear",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                ) {
+                    additions = 10
+                    deletions = 2
+                    changedFiles = 3
+                }
+            val rinsOwnCl =
+                pullRequest(
+                    number = 8,
+                    title = "Fix a cog",
+                    author = sam.copy(username = rin.login),
+                    openedAt = "2026-12-02T00:00:00Z",
+                )
+            answers +=
+                searchPage(found = 2, hasNextPage = false, endCursor = null, samsCl, rinsOwnCl)
+
+            val page = github.listChangeLists(rin, resumeToken = null)
+
+            val samsSummary =
+                ChangeListSummary(
+                    changeList = ChangeListRef("acme", "widgets", 7),
+                    title = "Add a gear",
+                    author = sam,
+                    reason = ReasonForShowing.NOT_REVIEWED_YET,
+                    lastActivity = Activity(ActivityKind.OPENED, "2026-12-01T00:00:00Z"),
+                    additions = 10,
+                    deletions = 2,
+                    changedFiles = 3,
+                )
+            assertEquals(listOf(7, 8), page.changeLists.map { it.ref.changeListNumber })
+            assertEquals(samsSummary, page.changeLists[0].toSummary())
+            assertEquals(listOf(false, true), page.changeLists.map { it.userIsAuthor })
+        }
+
+    @Test
+    fun `List the CLs the user is asked to review or has reviewed, a page at a time`() =
+        runBlocking<Unit> {
+            val newer = pullRequest(1, "Changed later", sam, openedAt = "2026-12-02T00:00:00Z")
+            val older = pullRequest(2, "Changed first", sam, openedAt = "2026-12-01T00:00:00Z")
+            answers += searchPage(found = 2, hasNextPage = true, endCursor = "after-newer", newer)
+            answers += searchPage(found = 2, hasNextPage = false, endCursor = "after-older", older)
+
+            val first = github.listChangeLists(rin, resumeToken = null)
+            val second = github.listChangeLists(rin, resumeToken = first.resumeToken)
+
+            assertEquals(
+                listOf(listOf(1), listOf(2)),
+                listOf(first, second).map { page ->
+                    page.changeLists.map { it.ref.changeListNumber }
+                },
+            )
+            assertTrue(
+                """(user-review-requested:@me OR reviewed-by:@me)""" in requests[0],
+                requests[0],
+            )
+            assertFalse("\"cursor\"" in requests[0], requests[0])
+            assertTrue(""""cursor":"after-newer"""" in requests[1], requests[1])
+            assertEquals(null, second.resumeToken)
+        }
+
+    @Test
+    fun `Treat a reviewed CL as asked for again only while GitHub says the user is asked`() =
+        runBlocking<Unit> {
+            val reviewedAt = "2026-12-02T00:00:00Z"
+            val changedAt = "2026-12-03T00:00:00Z"
+            val askedAgain =
+                pullRequest(
+                    number = 1,
+                    title = "Asked again",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                ) {
+                    updatedAt = changedAt
+                    myReview = review(at = reviewedAt, onCommit = "first-commit")
+                    reviewRequested = true
+                }
+            val notAsked =
+                pullRequest(
+                    number = 2,
+                    title = "Not asked",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                ) {
+                    updatedAt = changedAt
+                    myReview = review(at = reviewedAt, onCommit = "first-commit")
+                }
+            answers +=
+                searchPage(found = 2, hasNextPage = false, endCursor = null, askedAgain, notAsked)
+
+            val page = github.listChangeLists(rin, resumeToken = null)
+
+            assertEquals(
+                Activity(ActivityKind.REVIEW_REQUESTED, changedAt),
+                page.changeLists[0].toSummary().lastActivity,
+            )
+            assertFalse(page.changeLists[1].isWaitingOnUser())
+        }
+
+    @Test
+    fun `Flag when GitHub finds more CLs than its search returns`() =
+        runBlocking<Unit> {
+            val oneMoreThanSearchReturns = 1001
+            answers +=
+                searchPage(
+                    found = oneMoreThanSearchReturns,
+                    hasNextPage = true,
+                    endCursor = "cursor-after-50",
+                )
+
+            val page = github.listChangeLists(rin, resumeToken = null)
+
+            assertTrue(page.searchLimitReached)
+        }
+
+    @Test
+    fun `Fetch the rest of the CL's latest reviews when GitHub sends only the first 100`() =
+        runBlocking<Unit> {
+            val reviewedAt = "2026-12-02T00:00:00Z"
+            val samRepliedAt = "2026-12-03T00:00:00Z"
+            val cl =
+                pullRequest(
+                    number = 7,
+                    title = "Add a gear",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                ) {
+                    myReview = review(at = reviewedAt, onCommit = "first-commit")
+                    latestReviews =
+                        firstPage(moreCursor = "more-reviews", latestReview(rin.login, reviewedAt))
+                }
+            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
+            answers +=
+                """{"data":{"node":{"__typename":"PullRequest","latestReviews":${firstPage(moreCursor = null, latestReview(sam.username, samRepliedAt))}}}}"""
+
+            val list =
+                github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
+
+            assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
+            assertTrue(""""cursor":"more-reviews"""" in requests[1], requests[1])
+        }
+
+    // A fake GitHub GraphQL endpoint: tests queue its answers, one per request.
 
     private var status = HttpStatusCode.OK
-    private var answer = ""
+    private val answers = ArrayDeque<String>()
     private var authorization: String? = null
+    private val requests = mutableListOf<String>()
 
     private val github =
         GitHubApi(
             HttpClient(
                 MockEngine { req ->
                     authorization = req.headers[HttpHeaders.Authorization]
-                    respond(answer, status, headersOf(HttpHeaders.ContentType, "application/json"))
+                    requests += req.body.toByteArray().decodeToString()
+                    respond(
+                        answers.removeFirst(),
+                        status,
+                        headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
                 },
             ),
         )
+
+    private val rin =
+        UserTokens(
+            userId = 42,
+            login = "rin-reviewer",
+            accessToken = "ghu_rin",
+            accessExpiresAt = 0,
+            refreshToken = "ghr_rin",
+            refreshExpiresAt = 0,
+        )
+    private val sam =
+        Person(
+            username = "sam-author",
+            name = "Sam Ortega",
+            avatarUrl = "https://avatars.example/sam.png",
+        )
+
+    // How the first GitHub search, for CLs the user is directly asked to review, picks them out.
 }
