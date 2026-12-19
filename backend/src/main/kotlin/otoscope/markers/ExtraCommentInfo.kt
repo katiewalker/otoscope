@@ -11,12 +11,12 @@ import kotlinx.serialization.json.Json
  * thread.
  *
  * ```
- * val body = CommentMarker(columns = listOf(14, 31), selectedText = "retryCount").appendTo("Rename")
- * val marker = CommentMarker.readFrom(body)
+ * val body = ExtraCommentInfo(columns = listOf(14, 31), selectedText = "retryCount").appendTo("Rename")
+ * val marker = ExtraCommentInfo.readFrom(body)
  * ```
  */
 @Serializable
-data class CommentMarker(
+data class ExtraCommentInfo(
     /** Start (inclusive) and end (exclusive) of the commented part of the line, counted from 0. */
     @SerialName("col") val columns: List<Int>? = null,
     @SerialName("text") val selectedText: String? = null,
@@ -36,6 +36,7 @@ data class CommentMarker(
     /** Returns [body] followed by this marker on its own line. */
     fun appendTo(body: String): String {
         // A JSON string may contain ">", which would end the HTML comment in "-->".
+        // TODO: check on github.com that a marker with "\u003e" in its selected text stays hidden.
         val json = Json.encodeToString(this).replace(">", "\\u003e")
         return "$body\n\n$MARKER_START$json$MARKER_END"
     }
@@ -44,7 +45,7 @@ data class CommentMarker(
      * Drops [columns] that reach past a line of [lineLength] characters, since GitHub users can
      * edit them.
      */
-    fun withColumnsWithin(lineLength: Int): CommentMarker =
+    fun withColumnsWithin(lineLength: Int): ExtraCommentInfo =
         if (columns != null && columns[1] > lineLength) copy(columns = null) else this
 
     companion object {
@@ -58,12 +59,11 @@ data class CommentMarker(
          * Reads the marker at the end of [commentBody]. A missing or corrupt marker gives an empty
          * marker, which means the comment is about the whole line.
          */
-        fun readFrom(commentBody: String): CommentMarker {
+        fun readFrom(commentBody: String): ExtraCommentInfo {
             val markerJson =
-                markerAtEnd.find(commentBody)?.groupValues?.get(1) ?: return CommentMarker()
-            // IllegalArgumentException covers malformed JSON and values that fail validation.
-            val marker = runCatching { json.decodeFromString<CommentMarker>(markerJson) }
-            return marker.getOrNull() ?: CommentMarker()
+                markerAtEnd.find(commentBody)?.groupValues?.get(1) ?: return ExtraCommentInfo()
+            val marker = runCatching { json.decodeFromString<ExtraCommentInfo>(markerJson) }
+            return marker.getOrNull() ?: ExtraCommentInfo()
         }
     }
 }
