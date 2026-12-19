@@ -41,6 +41,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import otoscope.api.model.Error
+import otoscope.webhooks.ChangeBus
 import otoscope.webhooks.WebhookHandler
 import otoscope.webhooks.WebhookResult
 import otoscope.webhooks.WebhookVerifier
@@ -58,7 +59,7 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
     val github = GitHubApi(http)
     val auth = GitHubAuth(config, store, http, github)
     val api = OtoscopeApi(github)
-    val webhooks = WebhookHandler(WebhookVerifier(config.webhookSecret), auth)
+    val webhooks = WebhookHandler(WebhookVerifier(config.webhookSecret), auth, github, ChangeBus())
 
     install(CallLogging) { filter { !it.request.path().startsWith("/assets/") } }
     install(ContentNegotiation) {

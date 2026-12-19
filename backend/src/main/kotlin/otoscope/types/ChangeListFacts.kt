@@ -38,6 +38,9 @@ data class ChangeListFacts(
     fun isWaitingOnUser(): Boolean =
         !userIsAuthor && reasonAndActivity().first != ReasonForShowing.WAITING_ON_AUTHOR
 
+    /** True if the CL is someone else's and the user is asked to review it or has reviewed it. */
+    fun userIsReviewer(): Boolean = !userIsAuthor && (reviewRequested || lastReviewedAt != null)
+
     /** The CL as the list and review screens show it. */
     fun toSummary(): ChangeListSummary {
         val (reason, activity) = reasonAndActivity()
