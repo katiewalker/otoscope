@@ -225,6 +225,22 @@ class AppTest {
         }
 
     @Test
+    fun `Answer 404 to GetChangeList when GitHub can't find the CL or the user can't see it`() =
+        testApplication {
+            application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+            val cookie = signIn()
+
+            val status =
+                client
+                    .get("/api/GetChangeList?owner=acme&repo=secret&changeListNumber=7") {
+                        header(HttpHeaders.Cookie, cookie)
+                    }
+                    .status
+
+            assertEquals(HttpStatusCode.NotFound, status)
+        }
+
+    @Test
     fun `Refuse a webhook delivery that isn't signed with the webhook secret`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
         val ping = """{"zen":"Keep it logically awesome."}"""

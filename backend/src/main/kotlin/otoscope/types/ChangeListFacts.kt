@@ -70,9 +70,9 @@ data class ChangeListFacts(
      * Otherwise it's waiting on the author.
      */
     private fun reasonAndActivity(): Pair<ReasonForShowing, Activity> {
-        val pushedAt = latestCommit?.madeAt?.takeIf { it.isAfter(openedAt) }
+        val latestCommitAfterOpeningAt = latestCommit?.madeAt?.takeIf { it.isAfter(openedAt) }
         val latestAuthorAction =
-            pushedAt?.let { Activity(ActivityKind.PUSHED, it.toString()) }
+            latestCommitAfterOpeningAt?.let { Activity(ActivityKind.PUSHED, it.toString()) }
                 ?: Activity(ActivityKind.OPENED, openedAt.toString())
         val review = lastReview ?: return ReasonForShowing.NOT_REVIEWED_YET to latestAuthorAction
         val since = review.submittedAt

@@ -34,7 +34,7 @@ fragment GitHubLatestReview on PullRequestReview {
 }
 
 # A page of open pull requests matching $query.
-query GitHubSearchPullRequests($query: String!, $login: String!, $cursor: String) {
+query SearchGitHubPullRequests($query: String!, $login: String!, $cursor: String) {
   search(query: $query, type: ISSUE_ADVANCED, first: 50, after: $cursor) {
     issueCount
     pageInfo { hasNextPage endCursor }
@@ -43,7 +43,7 @@ query GitHubSearchPullRequests($query: String!, $login: String!, $cursor: String
 }
 
 # One pull request, with its description.
-query GitHubPullRequestByNumber($owner: String!, $repo: String!, $number: Int!, $login: String!) {
+query GetGitHubPullRequest($owner: String!, $repo: String!, $number: Int!, $login: String!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
       ...GitHubPullRequest
@@ -52,7 +52,7 @@ query GitHubPullRequestByNumber($owner: String!, $repo: String!, $number: Int!, 
   }
 }
 
-query GitHubMoreLatestReviews($id: ID!, $cursor: String!) {
+query GetGitHubLatestReviews($id: ID!, $cursor: String!) {
   node(id: $id) {
     ... on PullRequest {
       latestReviews(first: 100, after: $cursor) {
