@@ -4,7 +4,9 @@ import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Keeps one [RepoCopy] per GitHub repo under the data directory.
+ * Keeps one [RepoCopy] per GitHub repo under the data directory. Create a single instance for the
+ * whole backend and share it between requests: it is thread-safe, and it hands every caller the
+ * same [RepoCopy] for a repo, so that copy's lock stops two fetches running on the repo at once.
  *
  * ```
  * copies.forRepository("acme/widgets").fetchPullRequest(accessToken, 12, "main")
