@@ -5,6 +5,10 @@ style:
     maxLineLength: 100
     excludeCommentStatements: true
     excludes: ['**/test/**']
+  ForbiddenComment:
+    # Leaving a TODO for something to check later is fine; only STOPSHIP must not merge.
+    comments:
+      - 'STOPSHIP:'
   ReturnCount:
     excludeGuardClauses: true
 complexity:

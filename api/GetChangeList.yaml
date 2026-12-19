@@ -4,27 +4,49 @@ path:
     summary: Gets everything the review screen needs to open a change list.
     description: The query parameters name the CL, as the fields of a ChangeListRef.
     parameters:
-      - { name: owner, in: query, required: true, schema: { type: string } }
-      - { name: repo, in: query, required: true, schema: { type: string } }
-      - { name: changeListNumber, in: query, required: true, schema: { type: integer, format: int32 } }
+      - { $ref: 'otoscope.yaml#/components/parameters/Owner' }
+      - { $ref: 'otoscope.yaml#/components/parameters/Repo' }
+      - { $ref: 'otoscope.yaml#/components/parameters/ChangeListNumber' }
+      - name: view
+        in: query
+        required: false
+        description: Which view to open on. Leave out for WHOLE_PR. For RANGE, also give from and to.
+        schema: { $ref: 'ChangeList.yaml#/schemas/ViewKind' }
+      - { $ref: 'otoscope.yaml#/components/parameters/From' }
+      - { $ref: 'otoscope.yaml#/components/parameters/To' }
     responses:
       '200':
         description: OK
         content:
           application/json:
             schema: { $ref: '#/schemas/GetChangeListResponse' }
-      '400':
-        description: A parameter is missing, or changeListNumber isn't a number.
-        content:
-          application/json:
-            schema: { $ref: 'otoscope.yaml#/components/schemas/Error' }
+      '400': { $ref: 'otoscope.yaml#/components/responses/BadRequest' }
       '401': { $ref: 'otoscope.yaml#/components/responses/Unauthorized' }
       '404': { $ref: 'otoscope.yaml#/components/responses/NotFound' }
 
 schemas:
   GetChangeListResponse:
     type: object
+    description: |
+      The fields after descriptionHtml are optional until the backend fills them in.
     required: [summary, descriptionHtml]
     properties:
       summary: { $ref: 'ChangeList.yaml#/schemas/ChangeListSummary' }
       descriptionHtml: { type: string, description: 'Formatted as on github.com, already made safe by GitHub' }
+      base: { type: string, description: 'Commit ID where the branch last joined master' }
+      commits:
+        type: array
+        description: The branch's history, oldest first.
+        items: { $ref: 'ChangeList.yaml#/schemas/Commit' }
+      lastReviewed:
+        type: string
+        nullable: true
+        description: Commit ID the user's latest submitted review was made on. Null if the user hasn't reviewed yet.
+      files:
+        type: array
+        description: The diff for the requested view, in path order.
+        items: { $ref: 'Diff.yaml#/schemas/FileDiff' }
+      threads:
+        type: array
+        description: The threads and the user's drafts, placed on the requested view.
+        items: { $ref: 'Threads.yaml#/schemas/Thread' }
