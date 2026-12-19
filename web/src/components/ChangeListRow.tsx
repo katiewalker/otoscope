@@ -12,7 +12,10 @@ export function ChangeListRow({ cl }: { cl: ChangeListSummary }) {
       className="cl-row"
     >
       <div className="cl-main">
-        <span className="cl-title">{cl.title}</span>
+        <span className="cl-title">
+          {cl.title}
+          {cl.reason === 'NOT_REVIEWED_YET' && <span className="chip">Not started</span>}
+        </span>
         <span className="cl-meta">
           {owner}/{repo} #{changeListNumber} · by {cl.author.username} · {activityText(cl.lastActivity)}
         </span>
