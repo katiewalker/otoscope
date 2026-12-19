@@ -1,0 +1,36 @@
+path:
+  post:
+    operationId: SendReview
+    summary: Sends the user's drafts as one review, approving the change list if asked.
+    description: Quick approve is this call with approve on, no drafts and no overallComment.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/schemas/SendReviewRequest' }
+    responses:
+      '200':
+        description: OK
+        content:
+          application/json:
+            schema: { $ref: '#/schemas/SendReviewResponse' }
+      '400': { $ref: 'otoscope.yaml#/components/responses/BadRequest' }
+      '401': { $ref: 'otoscope.yaml#/components/responses/Unauthorized' }
+      '404': { $ref: 'otoscope.yaml#/components/responses/NotFound' }
+
+schemas:
+  SendReviewRequest:
+    type: object
+    required: [changeList, approve]
+    properties:
+      changeList: { $ref: 'ChangeList.yaml#/schemas/ChangeListRef' }
+      overallComment: { type: string, description: Markdown }
+      approve: { type: boolean }
+  SendReviewResponse:
+    type: object
+    required: [failedThreads]
+    properties:
+      failedThreads:
+        type: array
+        description: The IDs of threads that couldn't be resolved or reopened after sending.
+        items: { type: string }
