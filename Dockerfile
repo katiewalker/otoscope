@@ -19,6 +19,8 @@ RUN ./gradlew --no-daemon :backend:installDist -x test
 
 # Runtime: the backend serves sign-in, webhooks, the API and the web app's files.
 FROM eclipse-temurin:21-jre
+# git keeps the copy of each repo that diffs are read from.
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 COPY --from=backend /src/backend/build/install/backend /app
 COPY --from=web /src/web/dist /app/web
 ENV WEB_DIR=/app/web DATA_DIR=/data PORT=8080
