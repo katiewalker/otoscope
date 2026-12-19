@@ -24,8 +24,8 @@ schemas:
       changeLists:
         type: array
         description: |
-          This page's CLs, most recent activity first. A page comes from one GitHub search of up to
-          50 CLs (most recently updated first), less the ones waiting on the author.
+          This page's CLs, most recently updated first. A page comes from one GitHub search of up to
+          50 CLs, less the ones waiting on the author.
         items: { $ref: 'ChangeList.yaml#/schemas/ChangeListSummary' }
       resumeToken:
         type: string
