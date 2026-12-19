@@ -6,7 +6,7 @@
   font-size: 12px;
   line-height: 18px;
 }
-.diff-rows tbody + tbody {
+.diff-rows .hunk-start td {
   border-top: 1px dashed var(--line);
 }
 .diff-rows td {
