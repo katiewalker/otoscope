@@ -55,8 +55,6 @@ a:hover { color: var(--indigo-dark); }
 .list-heading p { margin: 0; color: var(--muted); font-size: 15px; }
 .list-main .page-message { padding: 0; }
 
-.cl-group { display: flex; flex-direction: column; gap: 12px; }
-.cl-group h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .cl-rows { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .cl-row {
   display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 20px; min-height: 44px;
@@ -65,7 +63,11 @@ a:hover { color: var(--indigo-dark); }
 .cl-row:last-child { border-bottom: 0; }
 
 .cl-main { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.cl-title { font-size: 16px; font-weight: 600; }
+.cl-title { font-size: 16px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chip {
+  padding: 2px 8px; border: 1px solid var(--lilac-line); border-radius: 999px;
+  background: var(--lilac); color: var(--indigo-dark); font-size: 12px; font-weight: 600;
+}
 .cl-meta { font-size: 13px; color: var(--muted); }
 .cl-stats { flex: 1 1 200px; display: flex; justify-content: flex-end; align-items: center; gap: 16px; font-size: 13px; font-family: var(--mono); color: var(--muted); }
 .added { color: var(--added); }

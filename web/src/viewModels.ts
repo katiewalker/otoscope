@@ -2,22 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import type { Activity, ChangeListSummary } from './api/client'
 import { changeListsQuery } from './api/queries'
 
-export type GroupName = 'BACK_FOR_ANOTHER_ROUND' | 'NOT_REVIEWED_YET'
-
-export interface ChangeListGroupModel {
-  reason: GroupName
-  title: string
-  changeLists: ChangeListSummary[]
-  /** "12", or "12+" while more pages could add to it. */
-  count: string
-}
-
 export type EmptyMessage = 'none' | 'nothing-waiting' | 'no-match'
-
-const GROUPS: { reason: GroupName; title: string }[] = [
-  { reason: 'BACK_FOR_ANOTHER_ROUND', title: 'Back for another round' },
-  { reason: 'NOT_REVIEWED_YET', title: 'Not reviewed yet' },
-]
 
 /** True if the CL's title, owner/repo, or author's username or name contains the text, ignoring case. */
 export function matchesSearch(cl: ChangeListSummary, text: string): boolean {
@@ -33,25 +18,18 @@ export function matchesSearch(cl: ChangeListSummary, text: string): boolean {
 }
 
 /**
- * Splits the loaded CLs into the two groups, sorted by last activity, after the search. Empty groups
- * are left out. [more] says whether more pages could still be loaded.
+ * The loaded CLs that match the search, in the order the backend sent them, and how many there are:
+ * "12", or "12+" while [more] pages could add to it.
  */
-export function groupChangeLists(all: ChangeListSummary[], search: string, more: boolean): {
-  groups: ChangeListGroupModel[]
+export function filterChangeLists(all: ChangeListSummary[], search: string, more: boolean): {
+  changeLists: ChangeListSummary[]
+  count: string
   empty: EmptyMessage
 } {
-  const shown = all.filter((cl) => matchesSearch(cl, search))
-  const groups = GROUPS.map((g) => ({
-    ...g,
-    changeLists: shown
-      .filter((cl) => cl.reason === g.reason)
-      .sort((a, b) => Date.parse(b.lastActivity.at) - Date.parse(a.lastActivity.at)),
-  }))
-    .filter((g) => g.changeLists.length > 0)
-    .map((g) => ({ ...g, count: `${g.changeLists.length}${more ? '+' : ''}` }))
+  const changeLists = all.filter((cl) => matchesSearch(cl, search))
   const empty: EmptyMessage =
-    all.length === 0 ? (more ? 'none' : 'nothing-waiting') : groups.length === 0 ? 'no-match' : 'none'
-  return { groups, empty }
+    all.length === 0 ? (more ? 'none' : 'nothing-waiting') : changeLists.length === 0 ? 'no-match' : 'none'
+  return { changeLists, count: `${changeLists.length}${more ? '+' : ''}`, empty }
 }
 
 const VERBS: Record<Activity['kind'], string> = {
@@ -80,14 +58,14 @@ function relativeTime(then: number, now: number): string {
 }
 
 /**
- * The list screen's view model: groups after the search, their counts, which empty message to show,
+ * The list screen's view model: the CLs after the search, their count, which empty message to show,
  * and whether GitHub found more CLs than its search returns.
  */
 export function useChangeListsScreen(search: string) {
   const q = useInfiniteQuery(changeListsQuery)
   const pages = q.data?.pages
   const model = pages && {
-    ...groupChangeLists(pages.flatMap((p) => p.changeLists), search, q.hasNextPage),
+    ...filterChangeLists(pages.flatMap((p) => p.changeLists), search, q.hasNextPage),
     searchLimitReached: pages.some((p) => p.searchLimitReached),
   }
   return { ...q, model }

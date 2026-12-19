@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChangeListSummary } from './api/client'
-import { activityText, groupChangeLists, matchesSearch } from './viewModels'
+import { activityText, filterChangeLists, matchesSearch } from './viewModels'
 
 describe('matchesSearch', () => {
   const retryCl = cl(1, {
@@ -28,46 +28,44 @@ describe('matchesSearch', () => {
   })
 })
 
-describe('groupChangeLists', () => {
-  const openedDec1 = cl(1, { lastActivity: { kind: 'OPENED', at: '2026-12-01T00:00:00Z' } })
-  const openedDec3 = cl(2, { lastActivity: { kind: 'OPENED', at: '2026-12-03T00:00:00Z' }, title: 'Fix Safari' })
-  const backDec2 = cl(3, { reason: 'BACK_FOR_ANOTHER_ROUND', lastActivity: { kind: 'PUSHED', at: '2026-12-02T00:00:00Z' } })
-  const all = [openedDec1, openedDec3, backDec2]
+describe('filterChangeLists', () => {
+  const updatedLater = cl(1, { title: 'Fix Safari' })
+  const reviewed = cl(2, { reason: 'BACK_FOR_ANOTHER_ROUND', lastActivity: { kind: 'PUSHED', at: '2026-12-02T00:00:00Z' } })
+  const updatedFirst = cl(3)
+  const all = [updatedLater, reviewed, updatedFirst]
 
-  it('put "Back for another round" first, and sort each group by latest activity', () => {
-    const { groups, empty } = groupChangeLists(all, '', false)
+  it('keep the order the backend sent, reviewed or not', () => {
+    const { changeLists, empty } = filterChangeLists(all, '', false)
 
+    expect(changeLists).toEqual(all)
     expect(empty).toBe('none')
-    expect(groups.map((g) => [g.title, g.changeLists])).toEqual([
-      ['Back for another round', [backDec2]],
-      ['Not reviewed yet', [openedDec3, openedDec1]],
-    ])
   })
 
-  it('hide the groups a search leaves empty, so their counts disappear too', () => {
-    const { groups } = groupChangeLists(all, 'safari', false)
+  it('show only the CLs that match the search, and count those', () => {
+    const { changeLists, count } = filterChangeLists(all, 'safari', false)
 
-    expect(groups.map((g) => [g.title, g.changeLists])).toEqual([['Not reviewed yet', [openedDec3]]])
+    expect(changeLists).toEqual([updatedLater])
+    expect(count).toBe('1')
   })
 
   it('say "nothing waiting" when there are no CLs, and "no match" when the search matches none', () => {
-    const noCls = groupChangeLists([], '', false)
-    const noMatch = groupChangeLists(all, 'zzz', false)
+    const noCls = filterChangeLists([], '', false)
+    const noMatch = filterChangeLists(all, 'zzz', false)
 
     expect(noCls.empty).toBe('nothing-waiting')
     expect(noMatch.empty).toBe('no-match')
   })
 
-  it('count each group, with a "+" while more pages could add to it', () => {
-    const allLoaded = groupChangeLists(all, '', false)
-    const moreToLoad = groupChangeLists(all, '', true)
+  it('add a "+" to the count while more pages could add to it', () => {
+    const allLoaded = filterChangeLists(all, '', false)
+    const moreToLoad = filterChangeLists(all, '', true)
 
-    expect(allLoaded.groups.map((g) => g.count)).toEqual(['1', '2'])
-    expect(moreToLoad.groups.map((g) => g.count)).toEqual(['1+', '2+'])
+    expect(allLoaded.count).toBe('3')
+    expect(moreToLoad.count).toBe('3+')
   })
 
   it('don\'t say "nothing waiting" while more pages could still have CLs', () => {
-    const { empty } = groupChangeLists([], '', true)
+    const { empty } = filterChangeLists([], '', true)
 
     expect(empty).toBe('none')
   })
