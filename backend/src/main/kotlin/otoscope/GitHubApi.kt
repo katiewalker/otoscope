@@ -13,6 +13,7 @@ import otoscope.github.graphql.GetGitHubPullRequestQuery
 import otoscope.github.graphql.GetGitHubViewerQuery
 import otoscope.github.graphql.SearchGitHubPullRequestsQuery
 import otoscope.github.graphql.fragment.GitHubPullRequest
+import otoscope.github.graphql.fragment.GitHubReviewPage
 import otoscope.types.ChangeListDetails
 import otoscope.types.ChangeListFacts
 import otoscope.types.ChangeListId
@@ -104,49 +105,58 @@ class GitHubApi(http: HttpClient) {
 
     /**
      * When [pullRequest]'s author last submitted a review, such as a reply to a thread, after the
-     * user's own latest review. Null if they haven't, or the user hasn't reviewed. Reads reviews
-     * newest first, fetching earlier ones only until it reaches the user's review.
+     * user's own latest review. Null if they haven't, or the user hasn't reviewed.
      */
     private suspend fun fetchAuthorCommentedAt(
         accessToken: String,
         pullRequest: GitHubPullRequest,
     ): Instant? {
         val authorLogin = pullRequest.author?.login ?: return null
-        val myReviewedAt =
-            pullRequest.myReviews?.nodes?.lastOrNull()?.submittedAt?.let { Instant.parse(it) }
+        val userReviewedAt =
+            pullRequest.userReviews?.nodes?.lastOrNull()?.submittedAt?.let { Instant.parse(it) }
                 ?: return null
         var reviewPage = pullRequest.recentReviews?.gitHubReviewPage ?: return null
-        while (true) {
-            val reviews =
-                reviewPage.nodes.orEmpty().filterNotNull().mapNotNull { review ->
-                    review.submittedAt?.let { review.author?.login to Instant.parse(it) }
-                }
-            val authorReviewedAt =
-                reviews
-                    .lastOrNull { (login, _) -> login.equals(authorLogin, ignoreCase = true) }
-                    ?.second
-            val earlierCursor =
-                reviewPage.pageInfo.startCursor.takeIf {
-                    reviewPage.pageInfo.hasPreviousPage &&
-                        authorReviewedAt == null &&
-                        reviews.all { (_, at) -> at.isAfter(myReviewedAt) }
-                }
-            if (earlierCursor == null) return authorReviewedAt?.takeIf { it.isAfter(myReviewedAt) }
+        var authorReviewedAt = reviewPage.lastReviewAt(authorLogin)
+        // Reviews from before the user's can't be replies to it, so stop on reaching it.
+        while (
+            authorReviewedAt == null &&
+                reviewPage.resumeInfo.hasPreviousPage &&
+                !reviewPage.reachesBackTo(userReviewedAt)
+        ) {
+            val earlierReviews =
+                query(
+                        accessToken,
+                        GetGitHubEarlierReviewsQuery(
+                            pullRequest.id,
+                            checkNotNull(reviewPage.resumeInfo.startCursor),
+                        ),
+                    )
+                    .node
+                    ?.onPullRequest
+                    ?.reviews
             reviewPage =
-                checkNotNull(
-                        query(
-                                accessToken,
-                                GetGitHubEarlierReviewsQuery(pullRequest.id, earlierCursor),
-                            )
-                            .node
-                            ?.onPullRequest
-                            ?.reviews,
-                    ) {
-                        "Pull request ${pullRequest.number} has gone"
-                    }
+                checkNotNull(earlierReviews) { "Pull request ${pullRequest.number} has gone" }
                     .gitHubReviewPage
+            authorReviewedAt = reviewPage.lastReviewAt(authorLogin)
         }
+        return authorReviewedAt?.takeIf { it.isAfter(userReviewedAt) }
     }
+
+    /** When [login] last submitted a review on this page, if they did. */
+    private fun GitHubReviewPage.lastReviewAt(login: String) =
+        reviews
+            .orEmpty()
+            .lastOrNull {
+                it?.submittedAt != null && it.author?.login.equals(login, ignoreCase = true)
+            }
+            ?.submittedAt
+            ?.let { Instant.parse(it) }
+
+    /** True if this page has a review submitted at or before [time]. */
+    private fun GitHubReviewPage.reachesBackTo(time: Instant) =
+        reviews.orEmpty().any { review ->
+            review?.submittedAt?.let { !Instant.parse(it).isAfter(time) } ?: false
+        }
 
     private suspend fun <D : Query.Data> query(accessToken: String, query: Query<D>): D {
         val response =

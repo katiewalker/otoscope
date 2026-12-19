@@ -107,8 +107,8 @@ data class ChangeListFacts(
                 pullRequest.author?.let {
                     GitHubUser(login = it.login, name = it.onUser?.name, avatarUrl = it.avatarUrl)
                 } ?: GHOST
-            val myLatestReview =
-                pullRequest.myReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { review ->
+            val userLatestReview =
+                pullRequest.userReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { review ->
                     review.submittedAt?.let { Review(Instant.parse(it), review.commit?.oid) }
                 }
             val latestCommit = pullRequest.commits.nodes?.filterNotNull()?.lastOrNull()?.commit
@@ -127,7 +127,7 @@ data class ChangeListFacts(
                 deletions = pullRequest.deletions,
                 changedFiles = pullRequest.changedFiles,
                 userIsAuthor = author.login.equals(login, ignoreCase = true),
-                lastReview = myLatestReview,
+                lastReview = userLatestReview,
                 latestCommit =
                     latestCommit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
                 reviewRequested = pullRequest.viewerLatestReviewRequest != null,

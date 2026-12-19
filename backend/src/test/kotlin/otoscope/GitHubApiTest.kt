@@ -159,7 +159,7 @@ class GitHubApiTest {
                     openedAt = "2026-12-01T00:00:00Z",
                 ) {
                     updatedAt = changedAt
-                    myReview = review(at = "2026-12-02T00:00:00Z", onCommit = "first-commit")
+                    userReview = review(at = "2026-12-02T00:00:00Z", onCommit = "first-commit")
                     reviewRequested = true
                     bodyHtml = ""
                 }
@@ -212,7 +212,7 @@ class GitHubApiTest {
                     openedAt = "2026-12-01T00:00:00Z",
                 ) {
                     updatedAt = changedAt
-                    myReview = review(at = reviewedAt, onCommit = "first-commit")
+                    userReview = review(at = reviewedAt, onCommit = "first-commit")
                     reviewRequested = true
                 }
             val notAsked =
@@ -223,7 +223,7 @@ class GitHubApiTest {
                     openedAt = "2026-12-01T00:00:00Z",
                 ) {
                     updatedAt = changedAt
-                    myReview = review(at = reviewedAt, onCommit = "first-commit")
+                    userReview = review(at = reviewedAt, onCommit = "first-commit")
                 }
             answers +=
                 searchPage(found = 2, hasNextPage = false, endCursor = null, askedAgain, notAsked)
@@ -265,7 +265,7 @@ class GitHubApiTest {
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
                 ) {
-                    myReview = review(at = reviewedAt, onCommit = "first-commit")
+                    userReview = review(at = reviewedAt, onCommit = "first-commit")
                     recentReviews =
                         reviewPage(
                             earlierCursor = "earlier-reviews",
@@ -283,6 +283,33 @@ class GitHubApiTest {
         }
 
     @Test
+    fun `Stop fetching earlier reviews at the user's review when the author hasn't replied since`() =
+        runBlocking<Unit> {
+            val reviewedAt = "2026-12-02T00:00:00Z"
+            val pullRequest =
+                pullRequest(
+                    number = 7,
+                    title = "Add a gear",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                ) {
+                    userReview = review(at = reviewedAt, onCommit = "first-commit")
+                    recentReviews =
+                        reviewPage(
+                            earlierCursor = "earlier-reviews",
+                            reviewBy(rin.login, reviewedAt),
+                            reviewBy("kim-reviewer", "2026-12-04T00:00:00Z"),
+                        )
+                }
+            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, pullRequest)
+
+            val changeLists = github.listChangeLists(rin, resumeToken = null).changeLists
+
+            assertNull(changeLists.single().authorCommentedAt)
+            assertEquals(1, requests.size, "Reviews before the user's needn't be fetched")
+        }
+
+    @Test
     fun `Fetch earlier reviews to find the author's reply when the latest 100 all came after it`() =
         runBlocking<Unit> {
             val reviewedAt = "2026-12-02T00:00:00Z"
@@ -294,7 +321,7 @@ class GitHubApiTest {
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
                 ) {
-                    myReview = review(at = reviewedAt, onCommit = "first-commit")
+                    userReview = review(at = reviewedAt, onCommit = "first-commit")
                     // Stands in for 100 reviews by someone else, all after Sam's reply.
                     recentReviews =
                         reviewPage(

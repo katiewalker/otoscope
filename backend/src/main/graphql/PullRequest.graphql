@@ -14,21 +14,21 @@ fragment GitHubPullRequest on PullRequest {
   changedFiles
   repository { name owner { login } }
   author { login avatarUrl ... on User { name } }
-  myReviews: reviews(last: 1, author: $login, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
+  userReviews: reviews(last: 1, author: $login, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
     nodes { submittedAt commit { oid } }
   }
   commits(last: 1) { nodes { commit { oid committedDate } } }
   # Set while the viewer is asked to review the pull request.
   viewerLatestReviewRequest { id }
-  # The latest reviews, oldest first. Replying to a review thread submits a review, so the author's
-  # show when they last replied or commented. latestReviews would be shorter, but it leaves out the
-  # author's own reviews.
+  # The 100 most recent reviews, listed oldest to newest. Replying to a review thread submits a
+  # review, so the author's show when they last replied or commented. latestReviews would be
+  # shorter, but it leaves out the author's own reviews.
   recentReviews: reviews(last: 100) { ...GitHubReviewPage }
 }
 
 fragment GitHubReviewPage on PullRequestReviewConnection {
-  pageInfo { hasPreviousPage startCursor }
-  nodes { author { login } submittedAt }
+  resumeInfo: pageInfo { hasPreviousPage startCursor }
+  reviews: nodes { author { login } submittedAt }
 }
 
 # A page of open pull requests matching $query.
