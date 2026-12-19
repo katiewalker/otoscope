@@ -52,6 +52,30 @@ class GitHubApiTest {
         }
 
     @Test
+    fun `Return the repo's full name when GitHub shows it to the user`() =
+        runBlocking<Unit> {
+            answers += """{"data":{"repository":{"nameWithOwner":"acme/widgets"}}}"""
+
+            val fullName =
+                github.fetchRepositoryFullName("ghu_rin", owner = "acme", repo = "Widgets")
+
+            assertEquals("Bearer ghu_rin", authorization)
+            assertEquals("acme/widgets", fullName)
+        }
+
+    @Test
+    fun `Return no name for a repo GitHub hides from the user`() =
+        runBlocking<Unit> {
+            answers +=
+                """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository."}]}"""
+
+            val fullName =
+                github.fetchRepositoryFullName("ghu_rin", owner = "acme", repo = "private")
+
+            assertNull(fullName)
+        }
+
+    @Test
     fun `Throw NotSignedIn when GitHub rejects the token`() {
         status = HttpStatusCode.Unauthorized
         answers += """{"message":"Bad credentials"}"""

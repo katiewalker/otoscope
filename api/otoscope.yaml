@@ -11,11 +11,49 @@ paths:
   /GetViewer: { $ref: 'GetViewer.yaml#/path' }
   /ListChangeLists: { $ref: 'ListChangeLists.yaml#/path' }
   /GetChangeList: { $ref: 'GetChangeList.yaml#/path' }
+  /GetDiff: { $ref: 'GetDiff.yaml#/path' }
+  /GetFileLines: { $ref: 'GetFileLines.yaml#/path' }
+  /ListThreads: { $ref: 'ListThreads.yaml#/path' }
   /WatchChanges: { $ref: 'WatchChanges.yaml#/path' }
 components:
+  parameters:
+    Owner:
+      { name: owner, in: query, required: true, description: "A ChangeListRef's owner", schema: { type: string } }
+    Repo:
+      { name: repo, in: query, required: true, description: "A ChangeListRef's repo", schema: { type: string } }
+    ChangeListNumber:
+      name: changeListNumber
+      in: query
+      required: true
+      description: "A ChangeListRef's changeListNumber"
+      schema: { type: integer, format: int32 }
+    RequiredView:
+      name: view
+      in: query
+      required: true
+      description: |
+        Which two points of the CL's history to show. For RANGE, also give from and to.
+      schema: { $ref: 'ChangeList.yaml#/schemas/ViewKind' }
+    From:
+      name: from
+      in: query
+      required: false
+      description: Commit ID the range starts at. Required for view=RANGE, left out otherwise.
+      schema: { type: string }
+    To:
+      name: to
+      in: query
+      required: false
+      description: Commit ID the range ends at. Required for view=RANGE, left out otherwise.
+      schema: { type: string }
   responses:
     Unauthorized:
       description: Not signed in, or the session has ended.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadRequest:
+      description: A parameter is missing or isn't valid.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
