@@ -10,10 +10,12 @@ import io.ktor.http.HttpStatusCode
 import java.time.Instant
 import otoscope.github.graphql.GetGitHubEarlierReviewsQuery
 import otoscope.github.graphql.GetGitHubPullRequestQuery
+import otoscope.github.graphql.GetGitHubRepositoryQuery
 import otoscope.github.graphql.GetGitHubViewerQuery
 import otoscope.github.graphql.SearchGitHubPullRequestsQuery
 import otoscope.github.graphql.fragment.GitHubPullRequest
 import otoscope.github.graphql.fragment.GitHubReviewPage
+import otoscope.repos.RepoReadAccess
 import otoscope.types.ChangeListDetails
 import otoscope.types.ChangeListFacts
 import otoscope.types.ChangeListId
@@ -101,6 +103,16 @@ class GitHubApi(http: HttpClient) {
             ChangeListFacts.fromPullRequest(user.login, pullRequest, authorCommentedAt),
             pullRequestAndBody.bodyHTML,
         )
+    }
+
+    /** Proof that the user can read the repo, or null if it doesn't exist or they can't see it. */
+    suspend fun fetchRepoReadAccess(
+        accessToken: String,
+        owner: String,
+        repo: String,
+    ): RepoReadAccess? {
+        val repository = query(accessToken, GetGitHubRepositoryQuery(owner, repo)).repository
+        return repository?.let { RepoReadAccess(it.nameWithOwner, accessToken) }
     }
 
     /**

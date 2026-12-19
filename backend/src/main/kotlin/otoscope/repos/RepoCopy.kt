@@ -11,10 +11,11 @@ import kotlinx.coroutines.sync.withLock
  * first time they're read). It only ever fetches, so it can't get ahead of GitHub.
  *
  * ```
- * copy.fetchPullRequest(accessToken, number = 12, baseBranch = "main")
+ * copy.fetchPullRequest(access, number = 12, baseBranch = "main")
  * ```
  */
 class RepoCopy(
+    private val repository: String,
     private val directory: Path,
     private val remoteUrl: String,
     private val git: Git = Git(),
@@ -23,14 +24,17 @@ class RepoCopy(
 
     /**
      * Downloads the pull request's commits and the base branch, cloning the repo first if this is
-     * the first call. [accessToken] needs read access to the repo's contents
+     * the first call. The user's token needs the GitHub App's Contents permission
      * (https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app).
      */
-    suspend fun fetchPullRequest(accessToken: String, number: Int, baseBranch: String) {
+    suspend fun fetchPullRequest(access: RepoReadAccess, number: Int, baseBranch: String) {
+        require(access.repository == repository) {
+            "Access to ${access.repository} doesn't cover $repository"
+        }
         // The token goes in the environment, not the arguments, so it isn't visible to other
         // processes.
         val credentials =
-            Base64.getEncoder().encodeToString("x-access-token:$accessToken".toByteArray())
+            Base64.getEncoder().encodeToString("x-access-token:${access.accessToken}".toByteArray())
         val environment =
             mapOf(
                 "GIT_TERMINAL_PROMPT" to "0",

@@ -52,6 +52,29 @@ class GitHubApiTest {
         }
 
     @Test
+    fun `Give access to the repo when GitHub shows it to the user`() =
+        runBlocking<Unit> {
+            answers += """{"data":{"repository":{"nameWithOwner":"acme/widgets"}}}"""
+
+            val access = github.fetchRepoReadAccess("ghu_rin", owner = "acme", repo = "widgets")
+
+            assertEquals("Bearer ghu_rin", authorization)
+            assertEquals("acme/widgets", access?.repository)
+            assertEquals("ghu_rin", access?.accessToken)
+        }
+
+    @Test
+    fun `Give no access to a repo GitHub hides from the user`() =
+        runBlocking<Unit> {
+            answers +=
+                """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository."}]}"""
+
+            val access = github.fetchRepoReadAccess("ghu_rin", owner = "acme", repo = "private")
+
+            assertNull(access)
+        }
+
+    @Test
     fun `Throw NotSignedIn when GitHub rejects the token`() {
         status = HttpStatusCode.Unauthorized
         answers += """{"message":"Bad credentials"}"""

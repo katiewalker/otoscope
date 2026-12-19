@@ -10,8 +10,8 @@ class RepoCopiesTest {
     fun `Give the same copy for the same repo every time`() {
         val copies = RepoCopies(createTempDirectory())
 
-        val first = copies.forRepository("acme/widgets")
-        val second = copies.forRepository("acme/widgets")
+        val first = copies.forRepository(RepoReadAccess("acme/widgets", "token_for_rin"))
+        val second = copies.forRepository(RepoReadAccess("acme/widgets", "token_for_sam"))
 
         assertSame(first, second)
     }
@@ -19,8 +19,9 @@ class RepoCopiesTest {
     @Test
     fun `Refuse a repo name that would leave the data directory`() {
         val copies = RepoCopies(createTempDirectory())
+        val access = RepoReadAccess("../outside/widgets", "token_for_rin")
 
-        val attempt = { copies.forRepository("../outside/widgets") }
+        val attempt = { copies.forRepository(access) }
 
         assertFailsWith<IllegalArgumentException> { attempt() }
     }
