@@ -7,8 +7,6 @@ import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
 import io.ktor.http.HttpStatusCode
-import otoscope.api.model.ChangeListRef
-import otoscope.api.model.Person
 import otoscope.github.graphql.GetGitHubLatestReviewsQuery
 import otoscope.github.graphql.GetGitHubPullRequestQuery
 import otoscope.github.graphql.GetGitHubViewerQuery
@@ -17,7 +15,9 @@ import otoscope.github.graphql.fragment.GitHubLatestReview
 import otoscope.github.graphql.fragment.GitHubPullRequest
 import otoscope.types.ChangeListDetails
 import otoscope.types.ChangeListFacts
+import otoscope.types.ChangeListId
 import otoscope.types.ChangeListPage
+import otoscope.types.GitHubUser
 
 /**
  * GitHub's GraphQL API, called with a user's access token. Nothing is cached, so losing access on
@@ -25,9 +25,9 @@ import otoscope.types.ChangeListPage
  *
  * ```
  * val github = GitHubApi(http)
- * val me: Person = github.viewer(accessToken).person
+ * val me: GitHubUser = github.viewer(accessToken).user
  * val firstPage = github.listChangeLists(user, resumeToken = null)
- * val details = github.fetchChangeList(user, ChangeListRef("acme", "widgets", 1))
+ * val details = github.fetchChangeList(user, ChangeListId("acme", "widgets", 1))
  * ```
  */
 class GitHubApi(http: HttpClient) {
@@ -38,7 +38,7 @@ class GitHubApi(http: HttpClient) {
             .build()
 
     /** The token's owner: their GitHub user ID, and how to show them. */
-    data class Viewer(val id: Long, val person: Person)
+    data class Viewer(val id: Long, val user: GitHubUser)
 
     suspend fun viewer(accessToken: String): Viewer {
         val viewer = query(accessToken, GetGitHubViewerQuery()).viewer
@@ -46,7 +46,7 @@ class GitHubApi(http: HttpClient) {
             checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
         return Viewer(
             id,
-            Person(username = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl),
+            GitHubUser(login = viewer.login, name = viewer.name, avatarUrl = viewer.avatarUrl),
         )
     }
 
@@ -81,14 +81,14 @@ class GitHubApi(http: HttpClient) {
     }
 
     /** The CL, or null if it doesn't exist or the user can't see it. */
-    suspend fun fetchChangeList(user: UserTokens, ref: ChangeListRef): ChangeListDetails? {
+    suspend fun fetchChangeList(user: UserTokens, id: ChangeListId): ChangeListDetails? {
         val pullRequestAndBody =
             query(
                     user.accessToken,
                     GetGitHubPullRequestQuery(
-                        ref.owner,
-                        ref.repo,
-                        ref.changeListNumber,
+                        id.owner,
+                        id.repo,
+                        id.number,
                         user.login,
                     ),
                 )

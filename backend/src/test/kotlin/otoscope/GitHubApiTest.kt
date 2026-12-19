@@ -24,8 +24,9 @@ import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.ChangeListSummary
-import otoscope.api.model.Person
 import otoscope.api.model.ReasonForShowing
+import otoscope.types.ChangeListId
+import otoscope.types.GitHubUser
 
 class GitHubApiTest {
     @Test
@@ -40,8 +41,8 @@ class GitHubApiTest {
             assertEquals(
                 GitHubApi.Viewer(
                     42,
-                    Person(
-                        username = "rin-reviewer",
+                    GitHubUser(
+                        login = "rin-reviewer",
                         name = "Rin Reviewer",
                         avatarUrl = "https://avatars.example/rin.png",
                     ),
@@ -88,7 +89,7 @@ class GitHubApiTest {
                 pullRequest(
                     number = 8,
                     title = "Fix a cog",
-                    author = sam.copy(username = rin.login),
+                    author = sam.copy(login = rin.login),
                     openedAt = "2026-12-02T00:00:00Z",
                 )
             answers +=
@@ -100,14 +101,14 @@ class GitHubApiTest {
                 ChangeListSummary(
                     changeList = ChangeListRef("acme", "widgets", 7),
                     title = "Add a gear",
-                    author = sam,
+                    author = sam.toPerson(),
                     reason = ReasonForShowing.NOT_REVIEWED_YET,
                     lastActivity = Activity(ActivityKind.OPENED, "2026-12-01T00:00:00Z"),
                     additions = 10,
                     deletions = 2,
                     changedFiles = 3,
                 )
-            assertEquals(listOf(7, 8), page.changeLists.map { it.ref.changeListNumber })
+            assertEquals(listOf(7, 8), page.changeLists.map { it.id.number })
             assertEquals(samsSummary, page.changeLists[0].toSummary())
             assertEquals(listOf(false, true), page.changeLists.map { it.userIsAuthor })
         }
@@ -126,10 +127,10 @@ class GitHubApiTest {
                 }
             answers += repositoryPullRequest(pullRequest)
 
-            val details = github.fetchChangeList(rin, ChangeListRef("acme", "widgets", 7))
+            val details = github.fetchChangeList(rin, ChangeListId("acme", "widgets", 7))
 
             assertEquals("<p>Adds a gear.</p>", details?.descriptionHtml)
-            assertEquals(ChangeListRef("acme", "widgets", 7), details?.facts?.ref)
+            assertEquals(ChangeListId("acme", "widgets", 7), details?.facts?.id)
             assertEquals("Add a gear", details?.facts?.title)
             assertEquals(sam, details?.facts?.author)
         }
@@ -141,7 +142,7 @@ class GitHubApiTest {
             answers +=
                 """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/secret'."}]}"""
 
-            val details = github.fetchChangeList(rin, ChangeListRef("acme", "secret", 7))
+            val details = github.fetchChangeList(rin, ChangeListId("acme", "secret", 7))
 
             assertNull(details)
         }
@@ -164,7 +165,7 @@ class GitHubApiTest {
                 }
             answers += repositoryPullRequest(pullRequest)
 
-            val details = github.fetchChangeList(rin, ChangeListRef("acme", "widgets", 7))
+            val details = github.fetchChangeList(rin, ChangeListId("acme", "widgets", 7))
 
             assertEquals(
                 Activity(ActivityKind.REVIEW_REQUESTED, changedAt),
@@ -186,7 +187,7 @@ class GitHubApiTest {
             assertEquals(
                 listOf(listOf(1), listOf(2)),
                 listOf(first, second).map { page ->
-                    page.changeLists.map { it.ref.changeListNumber }
+                    page.changeLists.map { it.id.number }
                 },
             )
             assertTrue(
@@ -270,7 +271,7 @@ class GitHubApiTest {
                 }
             answers += searchPage(found = 1, hasNextPage = false, endCursor = null, pullRequest)
             answers +=
-                """{"data":{"node":{"__typename":"PullRequest","latestReviews":${firstPage(moreCursor = null, latestReview(sam.username, samRepliedAt))}}}}"""
+                """{"data":{"node":{"__typename":"PullRequest","latestReviews":${firstPage(moreCursor = null, latestReview(sam.login, samRepliedAt))}}}}"""
 
             val list =
                 github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
@@ -311,8 +312,8 @@ class GitHubApiTest {
             refreshExpiresAt = 0,
         )
     private val sam =
-        Person(
-            username = "sam-author",
+        GitHubUser(
+            login = "sam-author",
             name = "Sam Ortega",
             avatarUrl = "https://avatars.example/sam.png",
         )

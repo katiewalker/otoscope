@@ -1,6 +1,6 @@
 package otoscope
 
-import otoscope.api.model.Person
+import otoscope.types.GitHubUser
 
 /** GitHub GraphQL answers for tests, built from the values a test cares about. */
 object GitHubJson {
@@ -25,7 +25,7 @@ object GitHubJson {
     fun pullRequest(
         number: Int,
         title: String,
-        author: Person,
+        author: GitHubUser,
         openedAt: String,
         build: PullRequestBuilder.() -> Unit = {},
     ) = PullRequestBuilder(number, title, author, openedAt).apply(build).toJson()
@@ -33,7 +33,7 @@ object GitHubJson {
     class PullRequestBuilder(
         private val number: Int,
         private val title: String,
-        private val author: Person,
+        private val author: GitHubUser,
         private val openedAt: String,
     ) {
         var additions = 1
@@ -51,7 +51,7 @@ object GitHubJson {
             {"__typename":"PullRequest","id":"pr-$number","number":$number,"title":"$title","createdAt":"$openedAt","updatedAt":"$updatedAt",
              "additions":$additions,"deletions":$deletions,"changedFiles":$changedFiles,
              "repository":{"name":"widgets","owner":{"__typename":"Organization","login":"acme"}},
-             "author":{"__typename":"User","login":"${author.username}","avatarUrl":"${author.avatarUrl}","name":"${author.name}"},
+             "author":{"__typename":"User","login":"${author.login}","avatarUrl":"${author.avatarUrl}","name":"${author.name}"},
              "myReviews":{"nodes":[${myReview.orEmpty()}]},
              "commits":{"nodes":[{"commit":{"oid":"first-commit","committedDate":"2026-11-30T00:00:00Z"}}]},
              "viewerLatestReviewRequest":${if (reviewRequested) """{"id":"request"}""" else "null"},

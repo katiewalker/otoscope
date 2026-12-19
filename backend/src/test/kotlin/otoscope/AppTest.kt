@@ -25,7 +25,7 @@ import otoscope.GitHubJson.pullRequest
 import otoscope.GitHubJson.review
 import otoscope.GitHubJson.searchPage
 import otoscope.api.model.ListChangeListsResponse
-import otoscope.api.model.Person
+import otoscope.types.GitHubUser
 
 class AppTest {
     @Test
@@ -142,14 +142,14 @@ class AppTest {
                 avatarUrl = "https://avatars.example/rin.png",
             )
         val sam =
-            Person(
-                username = "sam-author",
+            GitHubUser(
+                login = "sam-author",
                 name = "Sam Ortega",
                 avatarUrl = "https://avatars.example/sam.png",
             )
         val rin =
-            Person(
-                username = "rin-reviewer",
+            GitHubUser(
+                login = "rin-reviewer",
                 name = "Rin Reviewer",
                 avatarUrl = "https://avatars.example/rin.png",
             )

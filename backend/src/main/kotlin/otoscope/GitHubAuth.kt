@@ -46,11 +46,11 @@ class GitHubAuth(
 
     /** Exchanges the code from the callback for tokens, saves them and returns who signed in. */
     suspend fun completeSignIn(code: String): SignIn {
-        val t = tokenRequest("code" to code, "redirect_uri" to config.callbackUrl)
-        check(t.error == null) { "GitHub refused the sign-in code: ${t.error}" }
-        val viewer = github.viewer(checkNotNull(t.accessToken))
-        store.putUser(t.toUserTokens(viewer.id, viewer.person.username))
-        log.info("Signed in {} ({})", viewer.person.username, viewer.id)
+        val tokens = tokenRequest("code" to code, "redirect_uri" to config.callbackUrl)
+        check(tokens.error == null) { "GitHub refused the sign-in code: ${tokens.error}" }
+        val viewer = github.viewer(checkNotNull(tokens.accessToken))
+        store.putUser(tokens.toUserTokens(viewer.id, viewer.user.login))
+        log.info("Signed in {} ({})", viewer.user.login, viewer.id)
         return SignIn(viewer.id)
     }
 
@@ -88,16 +88,16 @@ class GitHubAuth(
                     forget(userId)
                     throw NotSignedIn("Refresh token expired")
                 }
-                val t =
+                val tokens =
                     tokenRequest(
                         "grant_type" to "refresh_token",
                         "refresh_token" to current.refreshToken,
                     )
-                if (t.error != null) {
-                    if (t.error == "bad_refresh_token") forget(userId)
-                    throw NotSignedIn("Refresh failed: ${t.error}")
+                if (tokens.error != null) {
+                    if (tokens.error == "bad_refresh_token") forget(userId)
+                    throw NotSignedIn("Refresh failed: ${tokens.error}")
                 }
-                t.toUserTokens(current.userId, current.login).also {
+                tokens.toUserTokens(current.userId, current.login).also {
                     store.putUser(it)
                     log.info("Refreshed tokens for {}", current.login)
                 }

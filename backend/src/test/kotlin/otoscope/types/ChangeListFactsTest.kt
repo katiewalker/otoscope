@@ -6,8 +6,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
-import otoscope.api.model.ChangeListRef
-import otoscope.api.model.Person
 import otoscope.api.model.ReasonForShowing
 
 class ChangeListFactsTest {
@@ -132,9 +130,14 @@ class ChangeListFactsTest {
         authorCommentedAt: Instant? = null,
     ) =
         ChangeListFacts(
-            ref = ChangeListRef("acme", "widgets", 1),
+            id = ChangeListId("acme", "widgets", 1),
             title = "Add a gear",
-            author = Person(username = "sam-author", avatarUrl = "https://example.com/a.png"),
+            author =
+                GitHubUser(
+                    login = "sam-author",
+                    name = null,
+                    avatarUrl = "https://example.com/a.png",
+                ),
             openedAt = openedAt,
             updatedAt = updatedAt,
             additions = 10,

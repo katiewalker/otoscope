@@ -3,10 +3,10 @@ package otoscope
 import io.ktor.http.Parameters
 import io.ktor.server.plugins.NotFoundException
 import io.ktor.server.util.getOrFail
-import otoscope.api.model.ChangeListRef
 import otoscope.api.model.GetChangeListResponse
 import otoscope.api.model.GetViewerResponse
 import otoscope.api.model.ListChangeListsResponse
+import otoscope.types.ChangeListId
 
 /**
  * Answers otoscope's API calls for a signed-in user, from what [GitHubApi] fetches. Throws Ktor's
@@ -20,7 +20,7 @@ import otoscope.api.model.ListChangeListsResponse
  */
 class OtoscopeApi(private val github: GitHubApi) {
     suspend fun getViewer(user: UserTokens) =
-        GetViewerResponse(viewer = github.viewer(user.accessToken).person)
+        GetViewerResponse(viewer = github.viewer(user.accessToken).user.toPerson())
 
     suspend fun listChangeLists(user: UserTokens, parameters: Parameters): ListChangeListsResponse {
         val page = github.listChangeLists(user, resumeToken = parameters["resumeToken"])
@@ -32,15 +32,15 @@ class OtoscopeApi(private val github: GitHubApi) {
     }
 
     suspend fun getChangeList(user: UserTokens, parameters: Parameters): GetChangeListResponse {
-        val ref =
-            ChangeListRef(
+        val id =
+            ChangeListId(
                 parameters.getOrFail("owner"),
                 parameters.getOrFail("repo"),
                 parameters.getOrFail<Int>("changeListNumber"),
             )
         val details =
-            github.fetchChangeList(user, ref)
-                ?: throw NotFoundException("No CL ${ref.owner}/${ref.repo}#${ref.changeListNumber}")
+            github.fetchChangeList(user, id)
+                ?: throw NotFoundException("No CL ${id.owner}/${id.repo}#${id.number}")
         return GetChangeListResponse(
             summary = details.facts.toSummary(),
             descriptionHtml = details.descriptionHtml,
