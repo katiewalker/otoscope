@@ -29,6 +29,7 @@ class RepoCopies(
      * it.
      */
     suspend fun fetchCopy(accessToken: String, owner: String, repo: String): RepoCopy? {
+        // This is the access check: GitHub only shows the repo to a user who can read it.
         val fullName = github.fetchRepositoryFullName(accessToken, owner, repo) ?: return null
         require(NAME.matches(fullName)) { "Not a repo name: $fullName" }
         return RepoCopy(
