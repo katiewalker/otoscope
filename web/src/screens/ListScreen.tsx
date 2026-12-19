@@ -5,6 +5,7 @@ import { Logo } from '../components/Logo'
 import { SearchBox } from '../components/SearchBox'
 import { SignedIn } from '../components/SignedIn'
 import { UserMenu } from '../components/UserMenu'
+import { useLiveChangeLists } from '../useLiveChangeLists'
 import { useChangeListsScreen } from '../viewModels'
 
 export function ListScreen() {
@@ -17,6 +18,7 @@ export function ListScreen() {
 
 function ListScreenBody() {
   const [search, setSearch] = useState('')
+  useLiveChangeLists()
   const { model, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useChangeListsScreen(search)
   return (
