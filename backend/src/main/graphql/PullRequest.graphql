@@ -27,8 +27,8 @@ fragment GitHubPullRequest on PullRequest {
 }
 
 fragment GitHubReviewPage on PullRequestReviewConnection {
-  resumeInfo: pageInfo { hasPreviousPage startCursor }
-  reviews: nodes { author { login } submittedAt }
+  pageInfo { hasPreviousPage startCursor }
+  nodes { author { login } submittedAt }
 }
 
 # A page of open pull requests matching $query.

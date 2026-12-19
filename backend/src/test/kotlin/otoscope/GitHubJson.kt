@@ -65,7 +65,7 @@ object GitHubJson {
 
     /** A page of reviews, oldest first, with cursor [earlierCursor] if there are earlier ones. */
     fun reviewPage(earlierCursor: String?, vararg reviews: String) =
-        """{"__typename":"PullRequestReviewConnection","resumeInfo":{"hasPreviousPage":${earlierCursor != null},"startCursor":${earlierCursor?.let { "\"$it\"" }}},"reviews":[${reviews.joinToString()}]}"""
+        """{"__typename":"PullRequestReviewConnection","pageInfo":{"hasPreviousPage":${earlierCursor != null},"startCursor":${earlierCursor?.let { "\"$it\"" }}},"nodes":[${reviews.joinToString()}]}"""
 
     /** A review by [author], as a page of reviews lists it. */
     fun reviewBy(author: String, at: String) =

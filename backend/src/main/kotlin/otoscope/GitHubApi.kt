@@ -120,7 +120,7 @@ class GitHubApi(http: HttpClient) {
         // Reviews from before the user's can't be replies to it, so stop on reaching it.
         while (
             authorReviewedAt == null &&
-                reviewPage.resumeInfo.hasPreviousPage &&
+                reviewPage.pageInfo.hasPreviousPage &&
                 !reviewPage.reachesBackTo(userReviewedAt)
         ) {
             val earlierReviews =
@@ -128,7 +128,7 @@ class GitHubApi(http: HttpClient) {
                         accessToken,
                         GetGitHubEarlierReviewsQuery(
                             pullRequest.id,
-                            checkNotNull(reviewPage.resumeInfo.startCursor),
+                            checkNotNull(reviewPage.pageInfo.startCursor),
                         ),
                     )
                     .node
@@ -144,7 +144,7 @@ class GitHubApi(http: HttpClient) {
 
     /** When [login] last submitted a review on this page, if they did. */
     private fun GitHubReviewPage.lastReviewAt(login: String) =
-        reviews
+        nodes
             .orEmpty()
             .lastOrNull {
                 it?.submittedAt != null && it.author?.login.equals(login, ignoreCase = true)
@@ -154,7 +154,7 @@ class GitHubApi(http: HttpClient) {
 
     /** True if this page has a review submitted at or before [time]. */
     private fun GitHubReviewPage.reachesBackTo(time: Instant) =
-        reviews.orEmpty().any { review ->
+        nodes.orEmpty().any { review ->
             review?.submittedAt?.let { !Instant.parse(it).isAfter(time) } ?: false
         }
 
