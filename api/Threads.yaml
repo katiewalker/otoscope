@@ -1,0 +1,44 @@
+schemas:
+  Thread:
+    type: object
+    required: [id, path, writtenOn, placement, resolved, canResolve, comments]
+    properties:
+      id: { type: string }
+      path: { type: string }
+      writtenOn: { type: string, description: Commit ID }
+      placement: { $ref: '#/schemas/Placement' }
+      selectedText: { type: string, description: The text the comment is about, for the comments panel }
+      resolved: { type: boolean }
+      canResolve: { type: boolean }
+      comments:
+        type: array
+        description: Oldest first, with the user's draft, if any, last.
+        items: { $ref: '#/schemas/Comment' }
+  Placement:
+    type: object
+    description: Where to show a thread in the requested view. Everything is left out for a comment on the whole file.
+    properties:
+      side: { $ref: '#/schemas/Side' }
+      line: { type: integer, format: int32 }
+      columns:
+        type: array
+        description: The first and last column of the part of the line the comment is about.
+        minItems: 2
+        maxItems: 2
+        items: { type: integer, format: int32 }
+      movedFrom:
+        allOf: [{ $ref: 'Diff.yaml#/schemas/Line' }]
+        description: The line the comment was written on, if it didn't survive.
+  Side:
+    type: string
+    enum: [OLD, NEW]
+  Comment:
+    type: object
+    required: [id, author, bodyHtml, createdAt, draft]
+    properties:
+      id: { type: string }
+      author: { $ref: 'otoscope.yaml#/components/schemas/Person' }
+      bodyHtml: { type: string, description: 'Formatted as on github.com, already made safe by GitHub' }
+      createdAt: { type: string, format: date-time }
+      draft: { type: boolean, description: In the user's review and not sent yet }
+      resolvesThread: { type: boolean, description: 'Drafts only: Action required off, or Resolved on' }
