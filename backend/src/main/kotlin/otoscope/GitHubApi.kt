@@ -10,13 +10,11 @@ import io.ktor.http.HttpStatusCode
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Person
 import otoscope.github.graphql.GitHubMoreLatestReviewsQuery
-import otoscope.github.graphql.GitHubMoreReviewRequestsQuery
 import otoscope.github.graphql.GitHubPullRequestByNumberQuery
 import otoscope.github.graphql.GitHubSearchPullRequestsQuery
 import otoscope.github.graphql.GitHubViewerQuery
 import otoscope.github.graphql.fragment.GitHubLatestReview
 import otoscope.github.graphql.fragment.GitHubPullRequest
-import otoscope.github.graphql.fragment.GitHubReviewRequest
 import otoscope.types.ChangeListDetails
 import otoscope.types.ChangeListFacts
 import otoscope.types.ChangeListPage
@@ -55,18 +53,16 @@ class GitHubApi(http: HttpClient) {
 
     /**
      * One page of the CLs the user is asked to review or has reviewed: up to 50, most recently
-     * updated first, with the ones they're asked to review coming before the rest. `resumeToken`
-     * came from the previous page; null if requesting the first page.
+     * updated first. `resumeToken` came from the previous page; null if requesting the first page.
      */
     suspend fun listChangeLists(user: UserTokens, resumeToken: String?): ChangeListPage {
-        val position = resumeToken?.let(SearchPosition::parse) ?: SearchPosition(Search.REQUESTED)
         val results =
             query(
                     user.accessToken,
                     GitHubSearchPullRequestsQuery(
-                        position.search.query,
+                        SEARCH,
                         user.login,
-                        Optional.presentIfNotNull(position.cursor),
+                        Optional.presentIfNotNull(resumeToken),
                     ),
                 )
                 .search
@@ -76,22 +72,11 @@ class GitHubApi(http: HttpClient) {
                 .mapNotNull { it?.onPullRequest?.gitHubPullRequest }
                 .map { pullRequest ->
                     val latestReviews = fetchAllLatestReviews(user.accessToken, pullRequest)
-                    ChangeListFacts.fromPullRequest(
-                        user.login,
-                        pullRequest,
-                        reviewRequested = position.search == Search.REQUESTED,
-                        latestReviews,
-                    )
+                    ChangeListFacts.fromPullRequest(user.login, pullRequest, latestReviews)
                 }
-        val nextPosition =
-            if (results.pageInfo.hasNextPage) position.copy(cursor = results.pageInfo.endCursor)
-            else position.search.nextSearch?.let { SearchPosition(it) }
-        // Go straight on to the next search rather than send an empty page.
-        if (changeLists.isEmpty() && !results.pageInfo.hasNextPage && nextPosition != null)
-            return listChangeLists(user, nextPosition.toString())
         return ChangeListPage(
             changeLists = changeLists,
-            resumeToken = nextPosition?.toString(),
+            resumeToken = results.pageInfo.endCursor.takeIf { results.pageInfo.hasNextPage },
             searchLimitReached = results.issueCount > SEARCH_LIMIT,
         )
     }
@@ -111,46 +96,11 @@ class GitHubApi(http: HttpClient) {
                 ?.pullRequest
                 ?: throw NotFound("No CL ${ref.owner}/${ref.repo}#${ref.changeListNumber}")
         val fields = pullRequest.gitHubPullRequest
-        val reviewRequested =
-            fetchAllReviewRequests(user.accessToken, pullRequest).any {
-                it.requestedReviewer?.onUser?.login.equals(user.login, ignoreCase = true)
-            }
         val latestReviews = fetchAllLatestReviews(user.accessToken, fields)
         return ChangeListDetails(
-            ChangeListFacts.fromPullRequest(user.login, fields, reviewRequested, latestReviews),
+            ChangeListFacts.fromPullRequest(user.login, fields, latestReviews),
             pullRequest.bodyHTML,
         )
-    }
-
-    /** All of [pullRequest]'s review requests, fetching the rest when GitHub sent only 100. */
-    private suspend fun fetchAllReviewRequests(
-        accessToken: String,
-        pullRequest: GitHubPullRequestByNumberQuery.PullRequest,
-    ): List<GitHubReviewRequest> {
-        val firstPage = pullRequest.reviewRequests
-        val requests =
-            firstPage?.nodes.orEmpty().mapNotNull { it?.gitHubReviewRequest }.toMutableList()
-        var nextPageCursor = firstPage?.pageInfo?.run { endCursor.takeIf { hasNextPage } }
-        while (nextPageCursor != null) {
-            val nextPage =
-                checkNotNull(
-                    query(
-                            accessToken,
-                            GitHubMoreReviewRequestsQuery(
-                                pullRequest.gitHubPullRequest.id,
-                                nextPageCursor,
-                            ),
-                        )
-                        .node
-                        ?.onPullRequest
-                        ?.reviewRequests,
-                ) {
-                    "Pull request ${pullRequest.gitHubPullRequest.number} has gone"
-                }
-            requests += nextPage.nodes.orEmpty().mapNotNull { it?.gitHubReviewRequest }
-            nextPageCursor = nextPage.pageInfo.run { endCursor.takeIf { hasNextPage } }
-        }
-        return requests
     }
 
     /** All of [pullRequest]'s latest reviews, fetching the rest when GitHub sent only 100. */
@@ -200,38 +150,12 @@ class GitHubApi(http: HttpClient) {
         return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
     }
 
-    /**
-     * The GitHub searches that find the user's CLs. listChangeLists runs them in order, and its
-     * `resumeToken` says which search to carry on with, so callers never choose one.
-     */
-    private enum class Search(val query: String) {
-        /** CLs the user is asked to review. */
-        REQUESTED("is:open is:pr user-review-requested:@me sort:updated-desc"),
-
-        /**
-         * CLs the user has reviewed, which may be back for another round. Leaves out the ones
-         * REQUESTED already listed.
-         */
-        REVIEWED("is:open is:pr reviewed-by:@me -user-review-requested:@me sort:updated-desc");
-
-        /** The search to run when this one runs out, or null for the last. */
-        val nextSearch: Search?
-            get() = entries.getOrNull(ordinal + 1)
-    }
-
-    /** Where to carry on listing: a search, and GitHub's cursor in it (null for its start). */
-    private data class SearchPosition(val search: Search, val cursor: String? = null) {
-        override fun toString() = "${search.name}:${cursor.orEmpty()}"
-
-        companion object {
-            fun parse(token: String): SearchPosition {
-                val (name, cursor) = token.split(":", limit = 2)
-                return SearchPosition(Search.valueOf(name), cursor.ifEmpty { null })
-            }
-        }
-    }
-
     private companion object {
+        // The CLs the user is asked to review or has reviewed. OR needs search type
+        // ISSUE_ADVANCED; the older ISSUE type returns nothing for it (found in M0).
+        const val SEARCH =
+            "is:open is:pr (user-review-requested:@me OR reviewed-by:@me) sort:updated-desc"
+
         // GitHub search returns at most 1,000 results:
         // https://docs.github.com/en/graphql/reference/search
         const val SEARCH_LIMIT = 1000

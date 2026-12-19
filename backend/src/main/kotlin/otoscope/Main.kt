@@ -37,7 +37,6 @@ import io.ktor.server.sessions.set
 import io.ktor.server.util.getOrFail
 import io.ktor.utils.io.toByteArray
 import java.security.SecureRandom
-import java.time.Instant
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.Json
@@ -138,10 +137,7 @@ private fun Route.apiRoutes(auth: GitHubAuth, github: GitHubApi) {
         val page = github.listChangeLists(it, resumeToken = request.queryParameters["resumeToken"])
         ListChangeListsResponse(
             changeLists =
-                page.changeLists
-                    .filter { cl -> cl.isWaitingOnUser() }
-                    .map { cl -> cl.toSummary() }
-                    .sortedByDescending { cl -> Instant.parse(cl.lastActivity.at) },
+                page.changeLists.filter { cl -> cl.isWaitingOnUser() }.map { cl -> cl.toSummary() },
             resumeToken = page.resumeToken,
             searchLimitReached = page.searchLimitReached,
         )

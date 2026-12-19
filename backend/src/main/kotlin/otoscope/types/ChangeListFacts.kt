@@ -14,7 +14,7 @@ import otoscope.github.graphql.fragment.GitHubPullRequest
  * What otoscope knows about one CL from the user's side: whether it's waiting on them, and why.
  *
  * ```
- * val facts = ChangeListFacts.fromPullRequest(login, pullRequest, reviewRequested, latestReviews)
+ * val facts = ChangeListFacts.fromPullRequest(login, pullRequest, latestReviews)
  * if (facts.isWaitingOnUser()) show(facts.toSummary())
  * ```
  */
@@ -101,14 +101,12 @@ data class ChangeListFacts(
 
     companion object {
         /**
-         * The facts about [pullRequest] for the user [login], who [reviewRequested] says is
-         * currently asked to review it. [latestReviews] is passed in whole, because GitHub sends at
-         * most 100 with the pull request; GitHubApi fetches the rest.
+         * The facts about [pullRequest] for the user [login]. [latestReviews] is passed in whole,
+         * because GitHub sends at most 100 with the pull request; GitHubApi fetches the rest.
          */
         fun fromPullRequest(
             login: String,
             pullRequest: GitHubPullRequest,
-            reviewRequested: Boolean,
             latestReviews: List<GitHubLatestReview>,
         ): ChangeListFacts {
             val author =
@@ -138,7 +136,7 @@ data class ChangeListFacts(
                 lastReview = myLatestReview,
                 latestCommit =
                     latestCommit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
-                reviewRequested = reviewRequested,
+                reviewRequested = pullRequest.viewerLatestReviewRequest != null,
                 authorCommentedAt =
                     latestReviews
                         .firstOrNull { it.author?.login.equals(author.username, ignoreCase = true) }
