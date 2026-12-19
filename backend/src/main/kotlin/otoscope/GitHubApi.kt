@@ -9,12 +9,15 @@ import io.ktor.client.HttpClient
 import io.ktor.http.HttpStatusCode
 import java.time.Instant
 import otoscope.github.graphql.GetGitHubEarlierReviewsQuery
+import otoscope.github.graphql.GetGitHubLaterReviewCommentsQuery
 import otoscope.github.graphql.GetGitHubPullRequestQuery
 import otoscope.github.graphql.GetGitHubRepositoryQuery
+import otoscope.github.graphql.GetGitHubReviewThreadsQuery
 import otoscope.github.graphql.GetGitHubViewerQuery
 import otoscope.github.graphql.SearchGitHubPullRequestsQuery
 import otoscope.github.graphql.fragment.GitHubPullRequest
 import otoscope.github.graphql.fragment.GitHubReviewPage
+import otoscope.threads.ReviewThread
 import otoscope.types.ChangeListDetails
 import otoscope.types.ChangeListFacts
 import otoscope.types.ChangeListId
@@ -102,6 +105,55 @@ class GitHubApi(http: HttpClient) {
             ChangeListFacts.fromPullRequest(user.login, pullRequest, authorCommentedAt),
             pullRequestAndBody.bodyHTML,
         )
+    }
+
+    /**
+     * Every review thread of the CL, with all its comments, the user's pending ones included. Null
+     * if the CL doesn't exist or the user can't see it.
+     */
+    suspend fun fetchReviewThreads(user: UserTokens, id: ChangeListId): List<ReviewThread>? {
+        val reviewThreads = mutableListOf<ReviewThread>()
+        var threadsCursor: String? = null
+        do {
+            val threadPage =
+                query(
+                        user.accessToken,
+                        GetGitHubReviewThreadsQuery(
+                            id.owner,
+                            id.repo,
+                            id.number,
+                            Optional.presentIfNotNull(threadsCursor),
+                        ),
+                    )
+                    .repository
+                    ?.pullRequest
+                    ?.reviewThreads ?: return null
+            for (node in threadPage.nodes.orEmpty().filterNotNull()) {
+                val thread = node.gitHubReviewThread
+                var commentPage = thread.comments.gitHubReviewCommentPage
+                val comments = commentPage.nodes.orEmpty().filterNotNull().toMutableList()
+                while (commentPage.pageInfo.hasNextPage) {
+                    val laterComments =
+                        query(
+                                user.accessToken,
+                                GetGitHubLaterReviewCommentsQuery(
+                                    thread.id,
+                                    checkNotNull(commentPage.pageInfo.endCursor),
+                                ),
+                            )
+                            .node
+                            ?.onPullRequestReviewThread
+                            ?.comments
+                    commentPage =
+                        checkNotNull(laterComments) { "Review thread ${thread.id} has gone" }
+                            .gitHubReviewCommentPage
+                    comments += commentPage.nodes.orEmpty().filterNotNull()
+                }
+                reviewThreads += ReviewThread.fromGitHub(thread, comments)
+            }
+            threadsCursor = threadPage.pageInfo.endCursor.takeIf { threadPage.pageInfo.hasNextPage }
+        } while (threadsCursor != null)
+        return reviewThreads
     }
 
     /**
