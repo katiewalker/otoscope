@@ -145,7 +145,7 @@ class GitHubApiTest {
     }
 
     @Test
-    fun `Treat an opened CL as asked for again when GitHub says the user is asked`() =
+    fun `Treat a CL opened by its address as asked for again when GitHub says the user is asked`() =
         runBlocking<Unit> {
             val changedAt = "2026-12-03T00:00:00Z"
             val pr =
