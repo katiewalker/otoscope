@@ -11,6 +11,7 @@ paths:
   /GetViewer: { $ref: 'GetViewer.yaml#/path' }
   /ListChangeLists: { $ref: 'ListChangeLists.yaml#/path' }
   /GetChangeList: { $ref: 'GetChangeList.yaml#/path' }
+  /WatchChanges: { $ref: 'WatchChanges.yaml#/path' }
 components:
   responses:
     Unauthorized:
@@ -29,6 +30,11 @@ components:
       required: [message]
       properties:
         message: { type: string }
+
+    # ---- WatchChanges messages ----
+    ChangeListUpdated: { $ref: 'WatchChanges.yaml#/schemas/ChangeListUpdated' }
+    ChangeListRemoved: { $ref: 'WatchChanges.yaml#/schemas/ChangeListRemoved' }
+    ReloadNeeded: { $ref: 'WatchChanges.yaml#/schemas/ReloadNeeded' }
 
     # ---- Shared types ----
     Person:
