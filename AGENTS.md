@@ -1,7 +1,7 @@
 # Notes for coding agents
 
-Conventions specific to otoscope. For general code, test and review practice, follow Katie's
-code-and-review-guidelines skill; this file only adds what's particular to this repo.
+Conventions specific to otoscope: how to run its checks, how its code is laid out, and how its PRs
+are handled.
 
 ## Checks
 
@@ -68,8 +68,8 @@ All GitHub data comes through Apollo, from the `.graphql` files in `backend/src/
   feature put the backend and API before the web app that uses it.
 - Tooling and CI fixes go in their own PR on `main`, never stacked on a feature PR.
 - For a stack, propagate changes by merging each branch into the next. Don't rebase.
-- On every PR: request Katie's review (again after each round of changes), and enable squash
-  auto-merge. Her approval means it may merge; the repo also needs every review conversation
-  resolved.
+- On every PR: request review from the repo's maintainer, currently `katiewalker` (again after each
+  round of changes), and enable squash auto-merge. The maintainer's approval means it may merge;
+  the repo also needs every review conversation resolved.
 - Reply in place on each review thread with what changed, then resolve it.
 - No secrets or secret setup steps in PRs.
