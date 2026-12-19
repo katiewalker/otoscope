@@ -1,17 +1,25 @@
 package otoscope
 
+import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.utils.io.readUTF8Line
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
@@ -22,10 +30,15 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import otoscope.GitHubJson.pullRequest
+import otoscope.GitHubJson.repositoryPullRequest
 import otoscope.GitHubJson.review
 import otoscope.GitHubJson.searchPage
 import otoscope.api.model.ListChangeListsResponse
+import otoscope.types.ChangeListId
 import otoscope.types.GitHubUser
+import otoscope.webhooks.ChangeBus
+import otoscope.webhooks.ChangeKind
+import otoscope.webhooks.ChangeListChange
 
 class AppTest {
     @Test
@@ -293,6 +306,71 @@ class AppTest {
     }
 
     @Test
+    fun `Stream the missed changes to a watching user, each read as that user from GitHub`() {
+        val sam = GitHubUser("sam-author", "Sam Ortega", "https://avatars.example/sam.png")
+        github.pullRequestAnswer =
+            repositoryPullRequest(
+                pullRequest(7, "Add a gear", sam, openedAt = "2026-12-01T00:00:00Z") {
+                    reviewRequested = true
+                    bodyHtml = "<p>Adds a gear.</p>"
+                },
+            )
+        val changes = ChangeBus(Clock.fixed(Instant.parse("2026-12-19T00:00:00Z"), ZoneOffset.UTC))
+        val firstEventId = Instant.parse("2026-12-19T00:00:00Z").toEpochMilli()
+        changes.publish(change(7, ChangeKind.OPENED))
+        changes.publish(change(7, ChangeKind.PUSHED))
+        changes.publish(change(8, ChangeKind.MERGED))
+
+        var stream = emptyList<String>()
+        testApplication {
+            application {
+                otoscope(config(Files.createTempDirectory("otoscope")), github.http, changes)
+            }
+            val cookie = signIn()
+            stream =
+                client.readEvents(count = 2) {
+                    header(HttpHeaders.Cookie, cookie)
+                    header("Last-Event-ID", firstEventId.toString())
+                }
+        }
+
+        assertEquals(
+            listOf(
+                "event: ChangeListUpdated" to "id: ${firstEventId + 1}",
+                "event: ChangeListRemoved" to "id: ${firstEventId + 2}",
+            ),
+            stream.map { it.lines().first() to it.lines().last() },
+        )
+        assertTrue(""""title":"Add a gear"""" in stream[0], stream[0])
+        assertTrue(""""changeListNumber":8""" in stream[1], stream[1])
+        assertEquals(1, github.graphqlRequests.count { "GetGitHubPullRequest" in it })
+    }
+
+    @Test
+    fun `Tell a watching browser to reload when its last event ID isn't from this run of the backend`() =
+        testApplication {
+            application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+            val cookie = signIn()
+
+            val stream =
+                client.readEvents(count = 1) {
+                    header(HttpHeaders.Cookie, cookie)
+                    header("Last-Event-ID", "12345")
+                }
+
+            assertEquals(listOf("event: ReloadNeeded\ndata: {}"), stream)
+        }
+
+    @Test
+    fun `Answer 401 to WatchChanges from a browser that isn't signed in`() = testApplication {
+        application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+
+        val status = client.get("/api/WatchChanges").status
+
+        assertEquals(HttpStatusCode.Unauthorized, status)
+    }
+
+    @Test
     fun `Answer the health check`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
 
@@ -353,6 +431,32 @@ class AppTest {
                 header(HttpHeaders.Cookie, login.cookie("otoscope_signin"))
             }
         return callback.cookie("otoscope_session")
+    }
+
+    private fun change(number: Int, kind: ChangeKind) =
+        ChangeListChange(ChangeListId("acme", "widgets", number), kind)
+
+    /** Reads [count] events from a Server-Sent Events stream, then closes it. */
+    private suspend fun HttpClient.readEvents(
+        count: Int,
+        request: HttpRequestBuilder.() -> Unit,
+    ): List<String> {
+        val events = mutableListOf<String>()
+        prepareGet("/api/WatchChanges") { request() }
+            .execute { response ->
+                val channel = response.bodyAsChannel()
+                val lines = mutableListOf<String>()
+                while (events.size < count) {
+                    val line = channel.readUTF8Line() ?: error("The stream ended after $events")
+                    if (line.isNotEmpty() && !line.startsWith(":")) {
+                        lines += line // Lines that start with ":" are keep-alive comments.
+                    } else if (line.isEmpty() && lines.isNotEmpty()) {
+                        events += lines.joinToString("\n")
+                        lines.clear()
+                    }
+                }
+            }
+        return events
     }
 
     private suspend fun ApplicationTestBuilder.webhook(
