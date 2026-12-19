@@ -42,12 +42,12 @@ data class ChangeListFacts(
     data class CommitPoint(val id: String, val madeAt: Instant)
 
     /** True if the CL is someone else's and isn't waiting on its author. */
-    fun isWaitingOnUser(): Boolean = !userIsAuthor && reasonAndActivity() != null
+    fun isWaitingOnUser(): Boolean =
+        !userIsAuthor && reasonAndActivity().first != ReasonForShowing.WAITING_ON_AUTHOR
 
-    /** The CL as the list screen shows it. Throws if it isn't waiting on the user. */
+    /** The CL as the list and review screens show it. */
     fun toSummary(): ChangeListSummary {
-        val (reason, activity) =
-            checkNotNull(reasonAndActivity()) { "${ref} is waiting on its author" }
+        val (reason, activity) = reasonAndActivity()
         return ChangeListSummary(
             changeList = ref,
             title = title,
@@ -61,24 +61,22 @@ data class ChangeListFacts(
     }
 
     /**
-     * Why the CL is on the user's list, and the author's latest activity, or null if it's waiting
-     * on the author.
+     * Why the CL is or isn't on the user's list, and the author's latest activity.
      *
      * Not reviewed yet: no submitted review from the user.
      *
      * Back for another round: reviewed, and since then the author pushed (the head commit differs
      * from the reviewed one), commented on the CL (such as replying to a thread), or asked for the
      * user's review again.
+     *
+     * Otherwise it's waiting on the author.
      */
-    private fun reasonAndActivity(): Pair<ReasonForShowing, Activity>? {
-        val review = lastReview
-        if (review == null) {
-            val pushedAt = latestCommit?.madeAt?.takeIf { it.isAfter(openedAt) }
-            val latest =
-                pushedAt?.let { Activity(ActivityKind.PUSHED, it.toString()) }
-                    ?: Activity(ActivityKind.OPENED, openedAt.toString())
-            return ReasonForShowing.NOT_REVIEWED_YET to latest
-        }
+    private fun reasonAndActivity(): Pair<ReasonForShowing, Activity> {
+        val latestCommitAfterOpeningAt = latestCommit?.madeAt?.takeIf { it.isAfter(openedAt) }
+        val latestAuthorAction =
+            latestCommitAfterOpeningAt?.let { Activity(ActivityKind.PUSHED, it.toString()) }
+                ?: Activity(ActivityKind.OPENED, openedAt.toString())
+        val review = lastReview ?: return ReasonForShowing.NOT_REVIEWED_YET to latestAuthorAction
         val since = review.submittedAt
         val pushed = latestCommit != null && latestCommit.id != review.commit
         val candidates = buildList {
@@ -97,7 +95,7 @@ data class ChangeListFacts(
             if (reviewRequested && !pushed)
                 add(Activity(ActivityKind.REVIEW_REQUESTED, updatedAt.toString()))
         }
-        if (candidates.isEmpty()) return null
+        if (candidates.isEmpty()) return ReasonForShowing.WAITING_ON_AUTHOR to latestAuthorAction
         return ReasonForShowing.BACK_FOR_ANOTHER_ROUND to candidates.maxBy { Instant.parse(it.at) }
     }
 

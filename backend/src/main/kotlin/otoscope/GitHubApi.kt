@@ -7,12 +7,15 @@ import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
 import io.ktor.http.HttpStatusCode
+import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Person
-import otoscope.github.graphql.GitHubMoreLatestReviewsQuery
-import otoscope.github.graphql.GitHubSearchPullRequestsQuery
-import otoscope.github.graphql.GitHubViewerQuery
+import otoscope.github.graphql.GetGitHubLatestReviewsQuery
+import otoscope.github.graphql.GetGitHubPullRequestQuery
+import otoscope.github.graphql.GetGitHubViewerQuery
+import otoscope.github.graphql.SearchGitHubPullRequestsQuery
 import otoscope.github.graphql.fragment.GitHubLatestReview
 import otoscope.github.graphql.fragment.GitHubPullRequest
+import otoscope.types.ChangeListDetails
 import otoscope.types.ChangeListFacts
 import otoscope.types.ChangeListPage
 
@@ -24,6 +27,7 @@ import otoscope.types.ChangeListPage
  * val github = GitHubApi(http)
  * val me: Person = github.viewer(accessToken).person
  * val firstPage = github.listChangeLists(user, resumeToken = null)
+ * val details = github.fetchChangeList(user, ChangeListRef("acme", "widgets", 1))
  * ```
  */
 class GitHubApi(http: HttpClient) {
@@ -37,7 +41,7 @@ class GitHubApi(http: HttpClient) {
     data class Viewer(val id: Long, val person: Person)
 
     suspend fun viewer(accessToken: String): Viewer {
-        val viewer = query(accessToken, GitHubViewerQuery()).viewer
+        val viewer = query(accessToken, GetGitHubViewerQuery()).viewer
         val id =
             checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
         return Viewer(
@@ -54,7 +58,7 @@ class GitHubApi(http: HttpClient) {
         val results =
             query(
                     user.accessToken,
-                    GitHubSearchPullRequestsQuery(
+                    SearchGitHubPullRequestsQuery(
                         SEARCH,
                         user.login,
                         Optional.presentIfNotNull(resumeToken),
@@ -76,6 +80,28 @@ class GitHubApi(http: HttpClient) {
         )
     }
 
+    /** The CL, or null if it doesn't exist or the user can't see it. */
+    suspend fun fetchChangeList(user: UserTokens, ref: ChangeListRef): ChangeListDetails? {
+        val pullRequestAndBody =
+            query(
+                    user.accessToken,
+                    GetGitHubPullRequestQuery(
+                        ref.owner,
+                        ref.repo,
+                        ref.changeListNumber,
+                        user.login,
+                    ),
+                )
+                .repository
+                ?.pullRequest ?: return null
+        val pullRequest = pullRequestAndBody.gitHubPullRequest
+        val latestReviews = fetchAllLatestReviews(user.accessToken, pullRequest)
+        return ChangeListDetails(
+            ChangeListFacts.fromPullRequest(user.login, pullRequest, latestReviews),
+            pullRequestAndBody.bodyHTML,
+        )
+    }
+
     /** All of [pullRequest]'s latest reviews, fetching the rest when GitHub sent only 100. */
     private suspend fun fetchAllLatestReviews(
         accessToken: String,
@@ -88,7 +114,7 @@ class GitHubApi(http: HttpClient) {
         while (nextPageCursor != null) {
             val nextPage =
                 checkNotNull(
-                    query(accessToken, GitHubMoreLatestReviewsQuery(pullRequest.id, nextPageCursor))
+                    query(accessToken, GetGitHubLatestReviewsQuery(pullRequest.id, nextPageCursor))
                         .node
                         ?.onPullRequest
                         ?.latestReviews,
@@ -112,11 +138,11 @@ class GitHubApi(http: HttpClient) {
                 throw NotSignedIn("GitHub rejected the token")
             throw exception
         }
-        response.errors
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { errors ->
-                error("GitHub GraphQL errors: ${errors.joinToString { it.message }}")
-            }
+        // Something GitHub can't find, or the user can't see, is left null in the data.
+        val errors =
+            response.errors.orEmpty().filter { it.nonStandardFields?.get("type") != "NOT_FOUND" }
+        if (errors.isNotEmpty())
+            error("GitHub GraphQL errors: ${errors.joinToString { it.message }}")
         return checkNotNull(response.data) { "GitHub GraphQL returned no data" }
     }
 

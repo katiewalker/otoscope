@@ -10,10 +10,16 @@ servers:
 paths:
   /GetViewer: { $ref: 'GetViewer.yaml#/path' }
   /ListChangeLists: { $ref: 'ListChangeLists.yaml#/path' }
+  /GetChangeList: { $ref: 'GetChangeList.yaml#/path' }
 components:
   responses:
     Unauthorized:
       description: Not signed in, or the session has ended.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: What was asked for doesn't exist, or the user can't see it.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

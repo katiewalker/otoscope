@@ -1,0 +1,30 @@
+path:
+  get:
+    operationId: GetChangeList
+    summary: Gets everything the review screen needs to open a change list.
+    description: The query parameters name the CL, as the fields of a ChangeListRef.
+    parameters:
+      - { name: owner, in: query, required: true, schema: { type: string } }
+      - { name: repo, in: query, required: true, schema: { type: string } }
+      - { name: changeListNumber, in: query, required: true, schema: { type: integer, format: int32 } }
+    responses:
+      '200':
+        description: OK
+        content:
+          application/json:
+            schema: { $ref: '#/schemas/GetChangeListResponse' }
+      '400':
+        description: A parameter is missing, or changeListNumber isn't a number.
+        content:
+          application/json:
+            schema: { $ref: 'otoscope.yaml#/components/schemas/Error' }
+      '401': { $ref: 'otoscope.yaml#/components/responses/Unauthorized' }
+      '404': { $ref: 'otoscope.yaml#/components/responses/NotFound' }
+
+schemas:
+  GetChangeListResponse:
+    type: object
+    required: [summary, descriptionHtml]
+    properties:
+      summary: { $ref: 'ChangeList.yaml#/schemas/ChangeListSummary' }
+      descriptionHtml: { type: string, description: 'Formatted as on github.com, already made safe by GitHub' }

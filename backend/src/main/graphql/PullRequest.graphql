@@ -1,7 +1,7 @@
 # A pull request, with the reviews that show whether it's waiting on the viewer. $login is the
 # viewer's login.
 # GitHub needs a limit of 1 to 100 on every connection and allows 500,000 nodes a call, so
-# connections ask for 100, and the GitHubMore* queries below fetch the rest when there are more.
+# connections ask for 100, and GetGitHubLatestReviews below fetches the rest when there are more.
 # https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#node-limit
 fragment GitHubPullRequest on PullRequest {
   id
@@ -34,7 +34,7 @@ fragment GitHubLatestReview on PullRequestReview {
 }
 
 # A page of open pull requests matching $query.
-query GitHubSearchPullRequests($query: String!, $login: String!, $cursor: String) {
+query SearchGitHubPullRequests($query: String!, $login: String!, $cursor: String) {
   search(query: $query, type: ISSUE_ADVANCED, first: 50, after: $cursor) {
     issueCount
     pageInfo { hasNextPage endCursor }
@@ -42,7 +42,17 @@ query GitHubSearchPullRequests($query: String!, $login: String!, $cursor: String
   }
 }
 
-query GitHubMoreLatestReviews($id: ID!, $cursor: String!) {
+# One pull request, with its description.
+query GetGitHubPullRequest($owner: String!, $repo: String!, $number: Int!, $login: String!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      ...GitHubPullRequest
+      bodyHTML
+    }
+  }
+}
+
+query GetGitHubLatestReviews($id: ID!, $cursor: String!) {
   node(id: $id) {
     ... on PullRequest {
       latestReviews(first: 100, after: $cursor) {

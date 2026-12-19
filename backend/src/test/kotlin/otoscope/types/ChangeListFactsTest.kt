@@ -4,7 +4,6 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListRef
@@ -109,12 +108,12 @@ class ChangeListFactsTest {
     }
 
     @Test
-    fun `Refuse to summarize a CL that's waiting on its author`() {
+    fun `Show "waiting on author" for a CL with nothing new since the user's review`() {
         val cl = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2))
 
-        val error = runCatching { cl.toSummary() }.exceptionOrNull()
+        val s = cl.toSummary()
 
-        assertIs<IllegalStateException>(error)
+        assertEquals(ReasonForShowing.WAITING_ON_AUTHOR, s.reason)
     }
 
     private fun hour(n: Int) = Instant.parse("2026-12-01T00:00:00Z").plusSeconds(n * 3600L)

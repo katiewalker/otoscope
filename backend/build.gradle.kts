@@ -46,6 +46,7 @@ apollo {
         packageName.set("otoscope.github.graphql")
         mapScalar("DateTime", "kotlin.String")
         mapScalar("URI", "kotlin.String")
+        mapScalar("HTML", "kotlin.String")
         mapScalar("GitObjectID", "kotlin.String")
         // Refresh GitHub's schema with:
         //   GITHUB_TOKEN=$(gh auth token) ./gradlew

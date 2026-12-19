@@ -11,11 +11,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import otoscope.GitHubJson.firstPage
 import otoscope.GitHubJson.latestReview
 import otoscope.GitHubJson.pullRequest
+import otoscope.GitHubJson.repositoryPullRequest
 import otoscope.GitHubJson.review
 import otoscope.GitHubJson.searchPage
 import otoscope.api.model.Activity
@@ -111,6 +113,66 @@ class GitHubApiTest {
         }
 
     @Test
+    fun `Return the CL's facts and description`() =
+        runBlocking<Unit> {
+            val pullRequest =
+                pullRequest(
+                    number = 7,
+                    title = "Add a gear",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                ) {
+                    bodyHtml = "<p>Adds a gear.</p>"
+                }
+            answers += repositoryPullRequest(pullRequest)
+
+            val details = github.fetchChangeList(rin, ChangeListRef("acme", "widgets", 7))
+
+            assertEquals("<p>Adds a gear.</p>", details?.descriptionHtml)
+            assertEquals(ChangeListRef("acme", "widgets", 7), details?.facts?.ref)
+            assertEquals("Add a gear", details?.facts?.title)
+            assertEquals(sam, details?.facts?.author)
+        }
+
+    @Test
+    fun `Return no CL when GitHub can't find it or the user can't see it`() =
+        runBlocking<Unit> {
+            // GitHub's answer for a repo that doesn't exist or that the user can't see.
+            answers +=
+                """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/secret'."}]}"""
+
+            val details = github.fetchChangeList(rin, ChangeListRef("acme", "secret", 7))
+
+            assertNull(details)
+        }
+
+    @Test
+    fun `Treat a CL opened by its address as asked for again when GitHub says the user is asked`() =
+        runBlocking<Unit> {
+            val changedAt = "2026-12-03T00:00:00Z"
+            val pullRequest =
+                pullRequest(
+                    number = 7,
+                    title = "Add a gear",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                ) {
+                    updatedAt = changedAt
+                    myReview = review(at = "2026-12-02T00:00:00Z", onCommit = "first-commit")
+                    reviewRequested = true
+                    bodyHtml = ""
+                }
+            answers += repositoryPullRequest(pullRequest)
+
+            val details = github.fetchChangeList(rin, ChangeListRef("acme", "widgets", 7))
+
+            assertEquals(
+                Activity(ActivityKind.REVIEW_REQUESTED, changedAt),
+                details?.facts?.toSummary()?.lastActivity,
+            )
+        }
+
+    @Test
     fun `List the CLs the user is asked to review or has reviewed, a page at a time`() =
         runBlocking<Unit> {
             val newer = pullRequest(1, "Changed later", sam, openedAt = "2026-12-02T00:00:00Z")
@@ -195,7 +257,7 @@ class GitHubApiTest {
         runBlocking<Unit> {
             val reviewedAt = "2026-12-02T00:00:00Z"
             val samRepliedAt = "2026-12-03T00:00:00Z"
-            val cl =
+            val pullRequest =
                 pullRequest(
                     number = 7,
                     title = "Add a gear",
@@ -206,7 +268,7 @@ class GitHubApiTest {
                     latestReviews =
                         firstPage(moreCursor = "more-reviews", latestReview(rin.login, reviewedAt))
                 }
-            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
+            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, pullRequest)
             answers +=
                 """{"data":{"node":{"__typename":"PullRequest","latestReviews":${firstPage(moreCursor = null, latestReview(sam.username, samRepliedAt))}}}}"""
 

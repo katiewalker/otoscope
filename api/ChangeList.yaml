@@ -1,4 +1,3 @@
-# ChangeList: the types that describe a change list. Referenced from the call files.
 schemas:
   ChangeListRef:
     description: One CL, as in github.com/<owner>/<repo>/pull/<changeListNumber>
@@ -26,7 +25,9 @@ schemas:
       Where the user is with the CL.
       NOT_REVIEWED_YET: the user hasn't submitted a review on it.
       BACK_FOR_ANOTHER_ROUND: reviewed, and the author has since pushed, commented or asked again.
-    enum: [NOT_REVIEWED_YET, BACK_FOR_ANOTHER_ROUND]
+      WAITING_ON_AUTHOR: reviewed, and nothing new since. Never in ListChangeLists; GetChangeList
+      returns it for a CL opened by its address.
+    enum: [NOT_REVIEWED_YET, BACK_FOR_ANOTHER_ROUND, WAITING_ON_AUTHOR]
   Activity:
     type: object
     required: [kind, at]

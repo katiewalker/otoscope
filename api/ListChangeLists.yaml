@@ -1,4 +1,3 @@
-# ListChangeLists: the change lists waiting on the user, for the list screen. Referenced from otoscope.yaml.
 path:
   get:
     operationId: ListChangeLists
