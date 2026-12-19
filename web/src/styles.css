@@ -16,42 +16,149 @@
   --mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, monospace;
 }
 
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); }
-a { color: var(--indigo); }
-a:hover { color: var(--indigo-dark); }
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+a {
+  color: var(--indigo);
+}
+a:hover {
+  color: var(--indigo-dark);
+}
 
-.screen { min-height: 100vh; display: flex; flex-direction: column; }
-.page-message { margin: 0; padding: 24px 32px; color: var(--muted); font-size: 15px; }
+.screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.page-message {
+  margin: 0;
+  padding: 24px 32px;
+  color: var(--muted);
+  font-size: 15px;
+}
 
 .top-bar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
-  border-top: 3px solid var(--indigo); border-bottom: 1px solid var(--line); background: var(--paper-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  border-top: 3px solid var(--indigo);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-2);
 }
-.list-top-bar { justify-content: space-between; padding: 12px 32px; }
-.brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 18px; }
+.list-top-bar {
+  justify-content: space-between;
+  padding: 12px 32px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 700;
+  font-size: 18px;
+}
 .logo {
-  width: 28px; height: 28px; border-radius: 7px; background: var(--indigo);
-  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--indigo);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.user-menu { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.user-menu img { border-radius: 50%; }
+.user-menu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.user-menu img {
+  border-radius: 50%;
+}
 .link-button {
-  border: 0; background: transparent; padding: 0 4px; min-height: 32px;
-  font: inherit; font-size: 13px; color: var(--indigo); cursor: pointer;
+  border: 0;
+  background: transparent;
+  padding: 0 4px;
+  min-height: 32px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--indigo);
+  cursor: pointer;
 }
-.link-button:hover { color: var(--indigo-dark); text-decoration: underline; }
+.link-button:hover {
+  color: var(--indigo-dark);
+  text-decoration: underline;
+}
 
-.list-main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 32px; display: flex; flex-direction: column; gap: 40px; }
-.list-heading { display: flex; flex-direction: column; gap: 4px; }
-.list-heading h1 { margin: 0; font-size: 28px; font-weight: 700; }
-.list-heading p { margin: 0; color: var(--muted); font-size: 15px; }
-.list-main .page-message { padding: 0; }
+.list-main {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+.list-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.list-heading h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+}
+.list-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+.list-main .page-message {
+  padding: 0;
+}
 
-.sign-in { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; }
-.sign-in h1 { margin: 8px 0 0; font-size: 28px; }
-.sign-in p { margin: 0 0 12px; color: var(--muted); }
-.button { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 6px; font-weight: 600; font-size: 14px; text-decoration: none; }
-.button.primary { background: var(--indigo); color: #ffffff; }
-.button.primary:hover { background: var(--indigo-dark); color: #ffffff; }
+.sign-in {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  text-align: center;
+}
+.sign-in h1 {
+  margin: 8px 0 0;
+  font-size: 28px;
+}
+.sign-in p {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+}
+.button.primary {
+  background: var(--indigo);
+  color: #ffffff;
+}
+.button.primary:hover {
+  background: var(--indigo-dark);
+  color: #ffffff;
+}

@@ -23,6 +23,7 @@ jobs:
         with: { node-version: '22', cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci
       - run: npm run build
+      - run: npm run check
   image:
     runs-on: ubuntu-latest
     steps:
