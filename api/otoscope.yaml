@@ -14,6 +14,9 @@ paths:
   /GetDiff: { $ref: 'GetDiff.yaml#/path' }
   /GetFileLines: { $ref: 'GetFileLines.yaml#/path' }
   /ListThreads: { $ref: 'ListThreads.yaml#/path' }
+  /SaveDraft: { $ref: 'SaveDraft.yaml#/path' }
+  /DeleteDraft: { $ref: 'DeleteDraft.yaml#/path' }
+  /SendReview: { $ref: 'SendReview.yaml#/path' }
   /WatchChanges: { $ref: 'WatchChanges.yaml#/path' }
 components:
   parameters:
