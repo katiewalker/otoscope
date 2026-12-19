@@ -191,14 +191,14 @@ class AppTest {
             application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
             val cookie = signIn()
             val r =
-                client.get("/api/ListChangeLists?resumeToken=OTHERS:cursor-from-the-last-page") {
+                client.get("/api/ListChangeLists?resumeToken=REVIEWED:cursor-from-the-last-page") {
                     header(HttpHeaders.Cookie, cookie)
                 }
             page = Json.decodeFromString<ListChangeListsResponse>(r.bodyAsText())
         }
 
         assertEquals(listOf(2, 1), page?.changeLists?.map { it.changeList.changeListNumber })
-        assertEquals("OTHERS:cursor-after-this-page", page?.resumeToken)
+        assertEquals("REVIEWED:cursor-after-this-page", page?.resumeToken)
         assertEquals(true, page?.searchLimitReached)
         assertTrue(
             github.graphqlRequests.any { """"cursor":"cursor-from-the-last-page"""" in it },
