@@ -111,52 +111,33 @@ class GitHubApiTest {
         }
 
     @Test
-    fun `List the CLs the user is asked to review, then the ones they've reviewed, a page at a time`() =
+    fun `List the CLs the user is asked to review or has reviewed, a page at a time`() =
         runBlocking<Unit> {
-            val asked1 = pullRequest(1, "Asked first", sam, openedAt = "2026-12-01T00:00:00Z")
-            val asked2 = pullRequest(2, "Asked later", sam, openedAt = "2026-12-02T00:00:00Z")
-            val reviewed = pullRequest(3, "Reviewed before", sam, openedAt = "2026-12-03T00:00:00Z")
-            answers +=
-                searchPage(found = 2, hasNextPage = true, endCursor = "after-asked-1", asked1)
-            answers +=
-                searchPage(found = 2, hasNextPage = false, endCursor = "after-asked-2", asked2)
-            answers +=
-                searchPage(found = 1, hasNextPage = false, endCursor = "after-reviewed", reviewed)
+            val newer = pullRequest(1, "Changed later", sam, openedAt = "2026-12-02T00:00:00Z")
+            val older = pullRequest(2, "Changed first", sam, openedAt = "2026-12-01T00:00:00Z")
+            answers += searchPage(found = 2, hasNextPage = true, endCursor = "after-newer", newer)
+            answers += searchPage(found = 2, hasNextPage = false, endCursor = "after-older", older)
 
             val first = github.listChangeLists(rin, resumeToken = null)
             val second = github.listChangeLists(rin, resumeToken = first.resumeToken)
-            val third = github.listChangeLists(rin, resumeToken = second.resumeToken)
 
             assertEquals(
-                listOf(listOf(1), listOf(2), listOf(3)),
-                listOf(first, second, third).map { page ->
+                listOf(listOf(1), listOf(2)),
+                listOf(first, second).map { page ->
                     page.changeLists.map { it.ref.changeListNumber }
                 },
             )
-            assertEquals(
-                listOf(true, true, false),
-                requests.map { userRequested in it && "-$userRequested" !in it },
+            assertTrue(
+                """(user-review-requested:@me OR reviewed-by:@me)""" in requests[0],
+                requests[0],
             )
-            assertTrue(""""cursor":"after-asked-1"""" in requests[1], requests[1])
-            assertFalse("\"cursor\"" in requests[2], requests[2])
-            assertEquals(null, third.resumeToken)
+            assertFalse("\"cursor\"" in requests[0], requests[0])
+            assertTrue(""""cursor":"after-newer"""" in requests[1], requests[1])
+            assertEquals(null, second.resumeToken)
         }
 
     @Test
-    fun `Go straight on to the reviewed CLs when the user isn't asked to review any`() =
-        runBlocking<Unit> {
-            val reviewed = pullRequest(3, "Reviewed before", sam, openedAt = "2026-12-03T00:00:00Z")
-            answers += searchPage(found = 0, hasNextPage = false, endCursor = null)
-            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, reviewed)
-
-            val page = github.listChangeLists(rin, resumeToken = null)
-
-            assertEquals(listOf(3), page.changeLists.map { it.ref.changeListNumber })
-            assertEquals(null, page.resumeToken)
-        }
-
-    @Test
-    fun `Treat a reviewed CL as asked for again only when the requested search finds it`() =
+    fun `Treat a reviewed CL as asked for again only while GitHub says the user is asked`() =
         runBlocking<Unit> {
             val reviewedAt = "2026-12-02T00:00:00Z"
             val changedAt = "2026-12-03T00:00:00Z"
@@ -169,6 +150,7 @@ class GitHubApiTest {
                 ) {
                     updatedAt = changedAt
                     myReview = review(at = reviewedAt, onCommit = "first-commit")
+                    reviewRequested = true
                 }
             val notAsked =
                 pullRequest(
@@ -180,17 +162,16 @@ class GitHubApiTest {
                     updatedAt = changedAt
                     myReview = review(at = reviewedAt, onCommit = "first-commit")
                 }
-            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, askedAgain)
-            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, notAsked)
+            answers +=
+                searchPage(found = 2, hasNextPage = false, endCursor = null, askedAgain, notAsked)
 
-            val requested = github.listChangeLists(rin, resumeToken = null)
-            val reviewed = github.listChangeLists(rin, resumeToken = requested.resumeToken)
+            val page = github.listChangeLists(rin, resumeToken = null)
 
             assertEquals(
                 Activity(ActivityKind.REVIEW_REQUESTED, changedAt),
-                requested.changeLists.single().toSummary().lastActivity,
+                page.changeLists[0].toSummary().lastActivity,
             )
-            assertFalse(reviewed.changeLists.single().isWaitingOnUser())
+            assertFalse(page.changeLists[1].isWaitingOnUser())
         }
 
     @Test
@@ -275,5 +256,4 @@ class GitHubApiTest {
         )
 
     // How the first GitHub search, for CLs the user is directly asked to review, picks them out.
-    private val userRequested = "user-review-requested:@me"
 }
