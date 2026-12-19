@@ -1,3 +1,4 @@
+import './SearchBox.css'
 export function SearchBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <label className="search-box">
