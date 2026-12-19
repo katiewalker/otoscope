@@ -8,11 +8,11 @@ import java.util.concurrent.ConcurrentHashMap
  * whole backend and share it between requests: it is thread-safe, and it hands every caller the
  * same [RepoCopy] for a repo, so that copy's lock stops two fetches running on the repo at once.
  *
- * The copies hold every user's repos together, so they don't check who is asking. Whatever serves a
- * copy's contents to a user must first ask GitHub, as that user, whether they can read the repo.
+ * Only a user who GitHub says can read the repo gets its copy, so what a copy serves is never
+ * served to someone who can't read the repo.
  *
  * ```
- * copies.forRepository("acme/widgets").fetchPullRequest(accessToken, 12, "main")
+ * copies.forRepository(access).fetchPullRequest(access, 12, "main")
  * ```
  */
 class RepoCopies(
@@ -22,11 +22,11 @@ class RepoCopies(
 ) {
     private val copies = ConcurrentHashMap<String, RepoCopy>()
 
-    /** [fullName] is `owner/name`. */
-    fun forRepository(fullName: String): RepoCopy {
+    fun forRepository(access: RepoReadAccess): RepoCopy {
+        val fullName = access.repository
         require(NAME.matches(fullName)) { "Not a repo name: $fullName" }
         return copies.computeIfAbsent(fullName) {
-            RepoCopy(directory.resolve("$fullName.git"), remoteUrl(fullName), git)
+            RepoCopy(fullName, directory.resolve("$fullName.git"), remoteUrl(fullName), git)
         }
     }
 

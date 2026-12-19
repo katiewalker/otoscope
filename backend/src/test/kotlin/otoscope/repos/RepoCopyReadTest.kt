@@ -11,6 +11,7 @@ class RepoCopyReadTest {
     // pr:        C --- D (merges main) --- E
     // Git refuses a file:// remote when it downloads missing contents on its own, unlike
     // github.com.
+    private val access = RepoReadAccess("acme/widgets", "token_for_test")
     private val git = Git(mapOf("GIT_ALLOW_PROTOCOL" to "file"))
     private val remote = LocalRepository(createTempDirectory())
     private val commitA =
@@ -26,7 +27,7 @@ class RepoCopyReadTest {
         runBlocking<Unit> {
             val copy = fetchedCopy()
 
-            val base = copy.mergeBase(TOKEN, "main", "refs/pull/1/head")
+            val base = copy.mergeBase(access, "main", "refs/pull/1/head")
 
             assertEquals(commitB, base)
         }
@@ -36,8 +37,8 @@ class RepoCopyReadTest {
         runBlocking<Unit> {
             val copy = fetchedCopy()
 
-            val mergeParents = copy.parents(TOKEN, commitD)
-            val firstParents = copy.parents(TOKEN, commitA)
+            val mergeParents = copy.parents(access, commitD)
+            val firstParents = copy.parents(access, commitA)
 
             assertEquals(listOf(commitC, commitB), mergeParents)
             assertEquals(emptyList(), firstParents)
@@ -47,9 +48,9 @@ class RepoCopyReadTest {
     fun `Leave out what main changed when diffing from where the branch joined main`() =
         runBlocking<Unit> {
             val copy = fetchedCopy()
-            val base = copy.mergeBase(TOKEN, "main", "refs/pull/1/head")
+            val base = copy.mergeBase(access, "main", "refs/pull/1/head")
 
-            val fileDiffs = copy.diff(TOKEN, base, commitE)
+            val fileDiffs = copy.diff(access, base, commitE)
 
             assertEquals(listOf("a.txt", "b.txt"), fileDiffs.map { it.path })
         }
@@ -59,7 +60,7 @@ class RepoCopyReadTest {
         runBlocking<Unit> {
             val copy = fetchedCopy()
 
-            val fileDiffs = copy.diff(TOKEN, commitC, commitE)
+            val fileDiffs = copy.diff(access, commitC, commitE)
 
             assertEquals(
                 remote
@@ -80,9 +81,9 @@ class RepoCopyReadTest {
         runBlocking<Unit> {
             val copy = fetchedCopy()
 
-            val lines = copy.fileLines(TOKEN, commitE, "a.txt", firstLine = 2, lastLine = 5)
-            val lineCount = copy.lineCount(TOKEN, commitE, "a.txt")
-            val lineCountWithoutFinalNewline = copy.lineCount(TOKEN, commitE, "b.txt")
+            val lines = copy.fileLines(access, commitE, "a.txt", firstLine = 2, lastLine = 5)
+            val lineCount = copy.lineCount(access, commitE, "a.txt")
+            val lineCountWithoutFinalNewline = copy.lineCount(access, commitE, "b.txt")
 
             assertEquals(listOf("TWO", "three"), lines)
             assertEquals(3, lineCount)
@@ -94,12 +95,8 @@ class RepoCopyReadTest {
     private suspend fun fetchedCopy(): RepoCopy {
         remote.git("update-ref", "refs/pull/1/head", commitE)
         val copyDirectory = createTempDirectory().resolve("acme/widgets.git")
-        val copy = RepoCopy(copyDirectory, remote.url, git)
-        copy.fetchPullRequest(TOKEN, number = 1, baseBranch = "main")
+        val copy = RepoCopy("acme/widgets", copyDirectory, remote.url, git)
+        copy.fetchPullRequest(access, number = 1, baseBranch = "main")
         return copy
-    }
-
-    private companion object {
-        const val TOKEN = "token_for_test"
     }
 }
