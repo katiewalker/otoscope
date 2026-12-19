@@ -26,8 +26,9 @@ class Git(private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
                 val errorOutput = async { process.errorStream.readBytes().decodeToString() }
                 val output = process.inputStream.readBytes().decodeToString()
                 val exitCode = process.waitFor()
+                val errorMessage = errorOutput.await()
                 check(exitCode == 0) {
-                    "git ${args.joinToString(" ")} exited with $exitCode: ${errorOutput.await()}"
+                    "git ${args.joinToString(" ")} exited with $exitCode: $errorMessage"
                 }
                 output
             } finally {
