@@ -71,6 +71,9 @@ class GitHubAuth(
         }
     }
 
+    /** Everyone otoscope holds tokens for. */
+    suspend fun signedInUsers(): List<SignIn> = store.users().map { SignIn(it.userId) }
+
     /** Deletes the user's tokens, e.g. when they revoke otoscope on GitHub. */
     suspend fun forget(userId: Long) {
         store.deleteUser(userId)
