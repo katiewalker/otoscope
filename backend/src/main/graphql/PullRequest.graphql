@@ -1,7 +1,7 @@
 # A pull request, with the reviews that show whether it's waiting on the viewer. $login is the
 # viewer's login.
 # GitHub needs a limit of 1 to 100 on every connection and allows 500,000 nodes a call, so
-# connections ask for 100, and GetGitHubLatestReviews below fetches the rest when there are more.
+# connections ask for 100, and GetGitHubEarlierReviews below fetches more reviews when needed.
 # https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#node-limit
 fragment GitHubPullRequest on PullRequest {
   id
@@ -14,23 +14,21 @@ fragment GitHubPullRequest on PullRequest {
   changedFiles
   repository { name owner { login } }
   author { login avatarUrl ... on User { name } }
-  myReviews: reviews(last: 1, author: $login, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
+  userReviews: reviews(last: 1, author: $login, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
     nodes { submittedAt commit { oid } }
   }
   commits(last: 1) { nodes { commit { oid committedDate } } }
   # Set while the viewer is asked to review the pull request.
   viewerLatestReviewRequest { id }
-  # Each person's latest review. Replying to a review thread submits a review, so the author's shows
-  # when they last replied or commented.
-  latestReviews(first: 100) {
-    pageInfo { hasNextPage endCursor }
-    nodes { ...GitHubLatestReview }
-  }
+  # The 100 most recent reviews, listed oldest to newest. Replying to a review thread submits a
+  # review, so the author's show when they last replied or commented. latestReviews would be
+  # shorter, but it leaves out the author's own reviews.
+  recentReviews: reviews(last: 100) { ...GitHubReviewPage }
 }
 
-fragment GitHubLatestReview on PullRequestReview {
-  author { login }
-  submittedAt
+fragment GitHubReviewPage on PullRequestReviewConnection {
+  pageInfo { hasPreviousPage startCursor }
+  nodes { author { login } submittedAt }
 }
 
 # A page of open pull requests matching $query.
@@ -52,13 +50,11 @@ query GetGitHubPullRequest($owner: String!, $repo: String!, $number: Int!, $logi
   }
 }
 
-query GetGitHubLatestReviews($id: ID!, $cursor: String!) {
+# The 100 reviews before $cursor.
+query GetGitHubEarlierReviews($id: ID!, $cursor: String!) {
   node(id: $id) {
     ... on PullRequest {
-      latestReviews(first: 100, after: $cursor) {
-        pageInfo { hasNextPage endCursor }
-        nodes { ...GitHubLatestReview }
-      }
+      reviews(last: 100, before: $cursor) { ...GitHubReviewPage }
     }
   }
 }

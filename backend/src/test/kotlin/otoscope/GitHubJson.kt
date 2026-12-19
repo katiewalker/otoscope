@@ -18,7 +18,7 @@ object GitHubJson {
      *
      * ```
      * pullRequest(7, "Add a gear", sam, openedAt = "2026-12-01T00:00:00Z") {
-     *     myReview = review(at = "2026-12-02T00:00:00Z", onCommit = "first-commit")
+     *     userReview = review(at = "2026-12-02T00:00:00Z", onCommit = "first-commit")
      * }
      * ```
      */
@@ -39,9 +39,9 @@ object GitHubJson {
         var additions = 1
         var deletions = 1
         var changedFiles = 1
-        var myReview: String? = null
+        var userReview: String? = null
         var updatedAt = openedAt
-        var latestReviews = firstPage(moreCursor = null)
+        var recentReviews = reviewPage(earlierCursor = null)
         var reviewRequested = false
         /** The description, which only GetChangeList's query asks for. */
         var bodyHtml: String? = null
@@ -52,22 +52,22 @@ object GitHubJson {
              "additions":$additions,"deletions":$deletions,"changedFiles":$changedFiles,
              "repository":{"name":"widgets","owner":{"__typename":"Organization","login":"acme"}},
              "author":{"__typename":"User","login":"${author.login}","avatarUrl":"${author.avatarUrl}","name":"${author.name}"},
-             "myReviews":{"nodes":[${myReview.orEmpty()}]},
+             "userReviews":{"nodes":[${userReview.orEmpty()}]},
              "commits":{"nodes":[{"commit":{"oid":"first-commit","committedDate":"2026-11-30T00:00:00Z"}}]},
              "viewerLatestReviewRequest":${if (reviewRequested) """{"id":"request"}""" else "null"},
              ${bodyHtml?.let { """"bodyHTML":"$it",""" }.orEmpty()}
-             "latestReviews":$latestReviews}
+             "recentReviews":$recentReviews}
             """
     }
 
     fun review(at: String, onCommit: String) =
         """{"submittedAt":"$at","commit":{"oid":"$onCommit"}}"""
 
-    /** A page of a list read from the start, with cursor [moreCursor] if there is more. */
-    fun firstPage(moreCursor: String?, vararg nodes: String) =
-        """{"pageInfo":{"hasNextPage":${moreCursor != null},"endCursor":${moreCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}"""
+    /** A page of reviews, oldest first, with cursor [earlierCursor] if there are earlier ones. */
+    fun reviewPage(earlierCursor: String?, vararg reviews: String) =
+        """{"__typename":"PullRequestReviewConnection","pageInfo":{"hasPreviousPage":${earlierCursor != null},"startCursor":${earlierCursor?.let { "\"$it\"" }}},"nodes":[${reviews.joinToString()}]}"""
 
-    /** [author]'s latest review, as the pull request's latestReviews lists it. */
-    fun latestReview(author: String, at: String) =
+    /** A review by [author], as a page of reviews lists it. */
+    fun reviewBy(author: String, at: String) =
         """{"__typename":"PullRequestReview","author":{"__typename":"User","login":"$author"},"submittedAt":"$at"}"""
 }

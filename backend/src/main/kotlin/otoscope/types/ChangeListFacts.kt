@@ -5,14 +5,13 @@ import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListSummary
 import otoscope.api.model.ReasonForShowing
-import otoscope.github.graphql.fragment.GitHubLatestReview
 import otoscope.github.graphql.fragment.GitHubPullRequest
 
 /**
  * What otoscope knows about one CL from the user's side: whether it's waiting on them, and why.
  *
  * ```
- * val facts = ChangeListFacts.fromPullRequest(login, pullRequest, latestReviews)
+ * val facts = ChangeListFacts.fromPullRequest(login, pullRequest, authorCommentedAt)
  * if (facts.isWaitingOnUser()) show(facts.toSummary())
  * ```
  */
@@ -32,7 +31,7 @@ data class ChangeListFacts(
     val latestCommit: CommitPoint?,
     /** The user is asked to review the CL right now. */
     val reviewRequested: Boolean,
-    /** When the author last submitted review comments, such as replies to threads. */
+    /** When the author last submitted review comments, such as replies, after the user's review. */
     val authorCommentedAt: Instant?,
 ) {
     data class Review(val submittedAt: Instant, val commit: String?)
@@ -98,21 +97,18 @@ data class ChangeListFacts(
     }
 
     companion object {
-        /**
-         * The facts about [pullRequest] for the user [login]. [latestReviews] is passed in whole,
-         * because GitHub sends at most 100 with the pull request; GitHubApi fetches the rest.
-         */
+        /** The facts about [pullRequest] for the user [login]. */
         fun fromPullRequest(
             login: String,
             pullRequest: GitHubPullRequest,
-            latestReviews: List<GitHubLatestReview>,
+            authorCommentedAt: Instant?,
         ): ChangeListFacts {
             val author =
                 pullRequest.author?.let {
                     GitHubUser(login = it.login, name = it.onUser?.name, avatarUrl = it.avatarUrl)
                 } ?: GHOST
-            val myLatestReview =
-                pullRequest.myReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { review ->
+            val userLatestReview =
+                pullRequest.userReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { review ->
                     review.submittedAt?.let { Review(Instant.parse(it), review.commit?.oid) }
                 }
             val latestCommit = pullRequest.commits.nodes?.filterNotNull()?.lastOrNull()?.commit
@@ -131,15 +127,11 @@ data class ChangeListFacts(
                 deletions = pullRequest.deletions,
                 changedFiles = pullRequest.changedFiles,
                 userIsAuthor = author.login.equals(login, ignoreCase = true),
-                lastReview = myLatestReview,
+                lastReview = userLatestReview,
                 latestCommit =
                     latestCommit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
                 reviewRequested = pullRequest.viewerLatestReviewRequest != null,
-                authorCommentedAt =
-                    latestReviews
-                        .firstOrNull { it.author?.login.equals(author.login, ignoreCase = true) }
-                        ?.submittedAt
-                        ?.let { Instant.parse(it) },
+                authorCommentedAt = authorCommentedAt,
             )
         }
 

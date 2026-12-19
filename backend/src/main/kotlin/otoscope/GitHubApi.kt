@@ -7,12 +7,13 @@ import com.apollographql.apollo.exception.ApolloHttpException
 import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
 import io.ktor.http.HttpStatusCode
-import otoscope.github.graphql.GetGitHubLatestReviewsQuery
+import java.time.Instant
+import otoscope.github.graphql.GetGitHubEarlierReviewsQuery
 import otoscope.github.graphql.GetGitHubPullRequestQuery
 import otoscope.github.graphql.GetGitHubViewerQuery
 import otoscope.github.graphql.SearchGitHubPullRequestsQuery
-import otoscope.github.graphql.fragment.GitHubLatestReview
 import otoscope.github.graphql.fragment.GitHubPullRequest
+import otoscope.github.graphql.fragment.GitHubReviewPage
 import otoscope.types.ChangeListDetails
 import otoscope.types.ChangeListFacts
 import otoscope.types.ChangeListId
@@ -70,8 +71,8 @@ class GitHubApi(http: HttpClient) {
                 .orEmpty()
                 .mapNotNull { it?.onPullRequest?.gitHubPullRequest }
                 .map { pullRequest ->
-                    val latestReviews = fetchAllLatestReviews(user.accessToken, pullRequest)
-                    ChangeListFacts.fromPullRequest(user.login, pullRequest, latestReviews)
+                    val authorCommentedAt = fetchAuthorCommentedAt(user.accessToken, pullRequest)
+                    ChangeListFacts.fromPullRequest(user.login, pullRequest, authorCommentedAt)
                 }
         return ChangeListPage(
             changeLists = changeLists,
@@ -95,37 +96,67 @@ class GitHubApi(http: HttpClient) {
                 .repository
                 ?.pullRequest ?: return null
         val pullRequest = pullRequestAndBody.gitHubPullRequest
-        val latestReviews = fetchAllLatestReviews(user.accessToken, pullRequest)
+        val authorCommentedAt = fetchAuthorCommentedAt(user.accessToken, pullRequest)
         return ChangeListDetails(
-            ChangeListFacts.fromPullRequest(user.login, pullRequest, latestReviews),
+            ChangeListFacts.fromPullRequest(user.login, pullRequest, authorCommentedAt),
             pullRequestAndBody.bodyHTML,
         )
     }
 
-    /** All of [pullRequest]'s latest reviews, fetching the rest when GitHub sent only 100. */
-    private suspend fun fetchAllLatestReviews(
+    /**
+     * When [pullRequest]'s author last submitted a review, such as a reply to a thread, after the
+     * user's own latest review. Null if they haven't, or the user hasn't reviewed.
+     */
+    private suspend fun fetchAuthorCommentedAt(
         accessToken: String,
         pullRequest: GitHubPullRequest,
-    ): List<GitHubLatestReview> {
-        val firstPage = pullRequest.latestReviews
-        val reviews =
-            firstPage?.nodes.orEmpty().mapNotNull { it?.gitHubLatestReview }.toMutableList()
-        var nextPageCursor = firstPage?.pageInfo?.run { endCursor.takeIf { hasNextPage } }
-        while (nextPageCursor != null) {
-            val nextPage =
-                checkNotNull(
-                    query(accessToken, GetGitHubLatestReviewsQuery(pullRequest.id, nextPageCursor))
-                        .node
-                        ?.onPullRequest
-                        ?.latestReviews,
-                ) {
-                    "Pull request ${pullRequest.number} has gone"
-                }
-            reviews += nextPage.nodes.orEmpty().mapNotNull { it?.gitHubLatestReview }
-            nextPageCursor = nextPage.pageInfo.run { endCursor.takeIf { hasNextPage } }
+    ): Instant? {
+        val authorLogin = pullRequest.author?.login ?: return null
+        val userReviewedAt =
+            pullRequest.userReviews?.nodes?.lastOrNull()?.submittedAt?.let { Instant.parse(it) }
+                ?: return null
+        var reviewPage = pullRequest.recentReviews?.gitHubReviewPage ?: return null
+        var authorReviewedAt = reviewPage.lastReviewAt(authorLogin)
+        // Reviews from before the user's can't be replies to it, so stop on reaching it.
+        while (
+            authorReviewedAt == null &&
+                reviewPage.pageInfo.hasPreviousPage &&
+                !reviewPage.reachesBackTo(userReviewedAt)
+        ) {
+            val earlierReviews =
+                query(
+                        accessToken,
+                        GetGitHubEarlierReviewsQuery(
+                            pullRequest.id,
+                            checkNotNull(reviewPage.pageInfo.startCursor),
+                        ),
+                    )
+                    .node
+                    ?.onPullRequest
+                    ?.reviews
+            reviewPage =
+                checkNotNull(earlierReviews) { "Pull request ${pullRequest.number} has gone" }
+                    .gitHubReviewPage
+            authorReviewedAt = reviewPage.lastReviewAt(authorLogin)
         }
-        return reviews
+        return authorReviewedAt?.takeIf { it.isAfter(userReviewedAt) }
     }
+
+    /** When [login] last submitted a review on this page, if they did. */
+    private fun GitHubReviewPage.lastReviewAt(login: String) =
+        nodes
+            .orEmpty()
+            .lastOrNull {
+                it?.submittedAt != null && it.author?.login.equals(login, ignoreCase = true)
+            }
+            ?.submittedAt
+            ?.let { Instant.parse(it) }
+
+    /** True if this page has a review submitted at or before [time]. */
+    private fun GitHubReviewPage.reachesBackTo(time: Instant) =
+        nodes.orEmpty().any { review ->
+            review?.submittedAt?.let { !Instant.parse(it).isAfter(time) } ?: false
+        }
 
     private suspend fun <D : Query.Data> query(accessToken: String, query: Query<D>): D {
         val response =
