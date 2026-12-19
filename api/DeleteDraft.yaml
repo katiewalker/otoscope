@@ -1,0 +1,28 @@
+path:
+  post:
+    operationId: DeleteDraft
+    summary: Deletes one of the user's draft comments.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/schemas/DeleteDraftRequest' }
+    responses:
+      '200':
+        description: OK
+        content:
+          application/json:
+            schema: { $ref: '#/schemas/DeleteDraftResponse' }
+      '400': { $ref: 'otoscope.yaml#/components/responses/BadRequest' }
+      '401': { $ref: 'otoscope.yaml#/components/responses/Unauthorized' }
+      '404': { $ref: 'otoscope.yaml#/components/responses/NotFound' }
+
+schemas:
+  DeleteDraftRequest:
+    type: object
+    required: [changeList, commentId]
+    properties:
+      changeList: { $ref: 'ChangeList.yaml#/schemas/ChangeListRef' }
+      commentId: { type: string }
+  DeleteDraftResponse:
+    type: object
