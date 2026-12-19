@@ -1,5 +1,5 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
-import { api, unwrap } from './client'
+import { api, unwrap, type ChangeListRef } from './client'
 
 // Every API result lives in the TanStack Query cache, keyed by the call and what it took.
 
@@ -17,3 +17,9 @@ export const changeListsQuery = infiniteQueryOptions({
   initialPageParam: undefined as string | undefined,
   getNextPageParam: (last) => last.resumeToken ?? undefined,
 })
+
+export const changeListQuery = (changeList: ChangeListRef) =>
+  queryOptions({
+    queryKey: ['GetChangeList', changeList],
+    queryFn: () => unwrap(api.GET('/GetChangeList', { params: { query: changeList } })),
+  })
