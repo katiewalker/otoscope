@@ -24,6 +24,14 @@ const summary = (changeListNumber: number, reason: string) => ({
 })
 
 beforeEach(() => {
+  // jsdom has no EventSource, and this test doesn't use the live stream.
+  vi.stubGlobal(
+    'EventSource',
+    class {
+      addEventListener = vi.fn()
+      close = vi.fn()
+    },
+  )
   fetchMock.mockImplementation((request) => {
     const body = new URL(request.url).pathname.endsWith('/GetViewer')
       ? { viewer: person }
