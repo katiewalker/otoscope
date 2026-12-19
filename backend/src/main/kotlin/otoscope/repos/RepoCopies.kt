@@ -8,6 +8,9 @@ import java.util.concurrent.ConcurrentHashMap
  * whole backend and share it between requests: it is thread-safe, and it hands every caller the
  * same [RepoCopy] for a repo, so that copy's lock stops two fetches running on the repo at once.
  *
+ * The copies hold every user's repos together, so they don't check who is asking. Whatever serves a
+ * copy's contents to a user must first ask GitHub, as that user, whether they can read the repo.
+ *
  * ```
  * copies.forRepository("acme/widgets").fetchPullRequest(accessToken, 12, "main")
  * ```
