@@ -28,7 +28,7 @@ class RepoCopy(
      * (https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app).
      */
     suspend fun fetchPullRequest(number: Int, baseBranch: String) {
-        val environment = credentials()
+        val environment = gitHubEnvironment()
         fetchLock.withLock {
             if (Files.notExists(directory)) {
                 Files.createDirectories(directory.parent)
@@ -89,9 +89,9 @@ class RepoCopy(
 
     // Reading may download file contents that aren't in the copy yet, which needs the token.
     private suspend fun read(args: List<String>): String =
-        git.run(listOf("--git-dir=$directory") + args, credentials())
+        git.run(listOf("--git-dir=$directory") + args, gitHubEnvironment())
 
-    private fun credentials(): Map<String, String> {
+    private fun gitHubEnvironment(): Map<String, String> {
         // The token goes in the environment, not the arguments, so it isn't visible to other
         // processes.
         val encoded =
