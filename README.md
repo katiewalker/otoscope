@@ -11,7 +11,7 @@ Code review for GitHub pull requests.
 | Path | What |
 | --- | --- |
 | `api/` | The API between the web app and the backend: `otoscope.yaml` plus one file per call. Written first; code for both sides is generated from it on each build. |
-| `backend/` | Kotlin + Ktor. |
+| `backend/` | Kotlin + Ktor. GitHub GraphQL through Apollo, with operations and GitHub's schema in `src/main/graphql/`. |
 | `web/` | React + Vite, TanStack Query, API client from openapi-typescript and openapi-fetch. |
 | `Dockerfile`, `fly.toml` | One image: the backend also serves the web app's files. Deployed to Fly.io (Singapore) from `main`. |
 
@@ -21,4 +21,5 @@ Code review for GitHub pull requests.
 ./gradlew :backend:test          # backend tests
 ./gradlew :backend:run           # backend on :8080 (configuration is read from the environment; see Config.kt)
 cd web && npm ci && npm run dev  # web app on :5173, forwarding /api and /auth to :8080
+cd web && npm test               # web tests
 ```

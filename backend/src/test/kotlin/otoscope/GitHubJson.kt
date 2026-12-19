@@ -1,0 +1,66 @@
+package otoscope
+
+import otoscope.api.model.Person
+
+/** GitHub GraphQL answers for tests, built from the values a test cares about. */
+object GitHubJson {
+    /** A search page of pull requests, of [found] in all. */
+    fun searchPage(found: Int, hasNextPage: Boolean, endCursor: String?, vararg nodes: String) =
+        """{"data":{"search":{"issueCount":$found,"pageInfo":{"hasNextPage":$hasNextPage,"endCursor":${endCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}}}"""
+
+    /**
+     * A pull request in acme/widgets with one commit ("first-commit") from before it was opened.
+     * Set anything else in [build]; by default no one has reviewed it or asked the user to.
+     *
+     * ```
+     * pullRequest(7, "Add a gear", sam, openedAt = "2026-12-01T00:00:00Z") {
+     *     myReview = review(at = "2026-12-02T00:00:00Z", onCommit = "first-commit")
+     * }
+     * ```
+     */
+    fun pullRequest(
+        number: Int,
+        title: String,
+        author: Person,
+        openedAt: String,
+        build: PullRequestBuilder.() -> Unit = {},
+    ) = PullRequestBuilder(number, title, author, openedAt).apply(build).toJson()
+
+    class PullRequestBuilder(
+        private val number: Int,
+        private val title: String,
+        private val author: Person,
+        private val openedAt: String,
+    ) {
+        var additions = 1
+        var deletions = 1
+        var changedFiles = 1
+        var myReview: String? = null
+        var updatedAt = openedAt
+        var latestReviews = firstPage(moreCursor = null)
+        var reviewRequested = false
+
+        fun toJson() =
+            """
+            {"__typename":"PullRequest","id":"pr-$number","number":$number,"title":"$title","createdAt":"$openedAt","updatedAt":"$updatedAt",
+             "additions":$additions,"deletions":$deletions,"changedFiles":$changedFiles,
+             "repository":{"name":"widgets","owner":{"__typename":"Organization","login":"acme"}},
+             "author":{"__typename":"User","login":"${author.username}","avatarUrl":"${author.avatarUrl}","name":"${author.name}"},
+             "myReviews":{"nodes":[${myReview.orEmpty()}]},
+             "commits":{"nodes":[{"commit":{"oid":"first-commit","committedDate":"2026-11-30T00:00:00Z"}}]},
+             "viewerLatestReviewRequest":${if (reviewRequested) """{"id":"request"}""" else "null"},
+             "latestReviews":$latestReviews}
+            """
+    }
+
+    fun review(at: String, onCommit: String) =
+        """{"submittedAt":"$at","commit":{"oid":"$onCommit"}}"""
+
+    /** A page of a list read from the start, with cursor [moreCursor] if there is more. */
+    fun firstPage(moreCursor: String?, vararg nodes: String) =
+        """{"pageInfo":{"hasNextPage":${moreCursor != null},"endCursor":${moreCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}"""
+
+    /** [author]'s latest review, as the pull request's latestReviews lists it. */
+    fun latestReview(author: String, at: String) =
+        """{"__typename":"PullRequestReview","author":{"__typename":"User","login":"$author"},"submittedAt":"$at"}"""
+}

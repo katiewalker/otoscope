@@ -74,6 +74,25 @@ a:hover {
   justify-content: center;
 }
 
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.search-box input {
+  width: 280px;
+  max-width: 60vw;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+}
+
 .user-menu {
   display: flex;
   align-items: center;
@@ -126,6 +145,71 @@ a:hover {
   padding: 0;
 }
 
+.cl-rows {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.cl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line-soft);
+  text-decoration: none;
+  color: var(--ink);
+}
+.cl-row:last-child {
+  border-bottom: 0;
+}
+
+.cl-main {
+  flex: 999 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cl-title {
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.chip {
+  padding: 2px 8px;
+  border: 1px solid var(--lilac-line);
+  border-radius: 999px;
+  background: var(--lilac);
+  color: var(--indigo-dark);
+  font-size: 12px;
+  font-weight: 600;
+}
+.cl-meta {
+  font-size: 13px;
+  color: var(--muted);
+}
+.cl-stats {
+  flex: 1 1 200px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  font-family: var(--mono);
+  color: var(--muted);
+}
+.added {
+  color: var(--added);
+}
+.removed {
+  color: var(--removed);
+}
+
 .sign-in {
   min-height: 100vh;
   display: flex;
@@ -161,4 +245,43 @@ a:hover {
 .button.primary:hover {
   background: var(--indigo-dark);
   color: #ffffff;
+}
+
+@media (max-width: 640px) {
+  .list-top-bar,
+  .list-main {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .search-box input {
+    width: 100%;
+  }
+}
+.warning-bar {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid #f0d58a;
+  border-radius: 8px;
+  background: #fdf6dc;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.show-more {
+  align-self: flex-start;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  font: inherit;
+  font-size: 14px;
+  color: var(--indigo);
+  cursor: pointer;
+}
+.show-more:hover:not(:disabled) {
+  border-color: var(--lilac-line);
+  background: var(--lilac);
+}
+.show-more:disabled {
+  color: var(--muted);
+  cursor: default;
 }

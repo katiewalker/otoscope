@@ -6,13 +6,13 @@ import com.google.crypto.tink.aead.AesGcmKey
 import com.google.crypto.tink.aead.AesGcmParameters
 import com.google.crypto.tink.subtle.AesGcmJce
 import com.google.crypto.tink.util.SecretBytes
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 
 @Serializable
 data class UserTokens(
@@ -25,12 +25,11 @@ data class UserTokens(
     val refreshExpiresAt: Long,
 )
 
-@Serializable
-private data class StoreData(val users: Map<Long, UserTokens> = emptyMap())
+@Serializable private data class StoreData(val users: Map<Long, UserTokens> = emptyMap())
 
 /**
- * Users' GitHub tokens, kept in one file on the volume, encrypted
- * with Tink's AES-256-GCM, so they survive restarts. Safe to call from any coroutine.
+ * Users' GitHub tokens, kept in one file on the volume, encrypted with Tink's AES-256-GCM, so they
+ * survive restarts. Safe to call from any coroutine.
  *
  * ```
  * val store = TokenStore(dataDir.resolve("tokens.enc"), key)
@@ -45,7 +44,9 @@ class TokenStore(private val file: Path, key: ByteArray) {
 
     suspend fun user(userId: Long): UserTokens? = mutex.withLock { data.users[userId] }
 
-    suspend fun putUser(tokens: UserTokens) = update { it.copy(users = it.users + (tokens.userId to tokens)) }
+    suspend fun putUser(tokens: UserTokens) = update {
+        it.copy(users = it.users + (tokens.userId to tokens))
+    }
 
     suspend fun deleteUser(userId: Long) = update { it.copy(users = it.users - userId) }
 
@@ -69,20 +70,27 @@ class TokenStore(private val file: Path, key: ByteArray) {
     }
 
     private companion object {
+        const val KEY_SIZE_BYTES = 32
+        const val IV_SIZE_BYTES = 12
+        const val TAG_SIZE_BYTES = 16
         val AAD = "otoscope-tokens-v1".encodeToByteArray()
         val json = Json { ignoreUnknownKeys = true }
+
         // NO_PREFIX keeps the file as plain IV + ciphertext + tag, with no Tink key ID in front.
-        fun aesGcm(key: ByteArray): Aead = AesGcmJce.create(
-            AesGcmKey.builder()
-                .setParameters(
-                    AesGcmParameters.builder()
-                        .setKeySizeBytes(32).setIvSizeBytes(12).setTagSizeBytes(16)
-                        .setVariant(AesGcmParameters.Variant.NO_PREFIX)
-                        .build(),
-                )
-                .setKeyBytes(SecretBytes.copyFrom(key, InsecureSecretKeyAccess.get()))
-                .build(),
-        )
+        fun aesGcm(key: ByteArray): Aead =
+            AesGcmJce.create(
+                AesGcmKey.builder()
+                    .setParameters(
+                        AesGcmParameters.builder()
+                            .setKeySizeBytes(KEY_SIZE_BYTES)
+                            .setIvSizeBytes(IV_SIZE_BYTES)
+                            .setTagSizeBytes(TAG_SIZE_BYTES)
+                            .setVariant(AesGcmParameters.Variant.NO_PREFIX)
+                            .build(),
+                    )
+                    .setKeyBytes(SecretBytes.copyFrom(key, InsecureSecretKeyAccess.get()))
+                    .build(),
+            )
     }
 }
 
