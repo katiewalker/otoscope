@@ -82,7 +82,7 @@ class GitHubApi(http: HttpClient) {
     }
 
     suspend fun getChangeList(user: UserTokens, ref: ChangeListRef): ChangeListDetails {
-        val pullRequest =
+        val pullRequestAndBody =
             query(
                     user.accessToken,
                     GitHubPullRequestByNumberQuery(
@@ -95,11 +95,11 @@ class GitHubApi(http: HttpClient) {
                 .repository
                 ?.pullRequest
                 ?: throw NotFound("No CL ${ref.owner}/${ref.repo}#${ref.changeListNumber}")
-        val fields = pullRequest.gitHubPullRequest
-        val latestReviews = fetchAllLatestReviews(user.accessToken, fields)
+        val pullRequest = pullRequestAndBody.gitHubPullRequest
+        val latestReviews = fetchAllLatestReviews(user.accessToken, pullRequest)
         return ChangeListDetails(
-            ChangeListFacts.fromPullRequest(user.login, fields, latestReviews),
-            pullRequest.bodyHTML,
+            ChangeListFacts.fromPullRequest(user.login, pullRequest, latestReviews),
+            pullRequestAndBody.bodyHTML,
         )
     }
 
