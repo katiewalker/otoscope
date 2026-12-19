@@ -1,0 +1,20 @@
+.file-list-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+.file-list-bar button {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--indigo);
+  cursor: pointer;
+}
+.file-list-bar button:hover {
+  color: var(--indigo-dark);
+}
