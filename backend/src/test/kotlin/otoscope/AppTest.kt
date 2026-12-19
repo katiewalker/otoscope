@@ -181,8 +181,9 @@ class AppTest {
                     title = "Reviewed, nothing new",
                     author = sam,
                     openedAt = "2026-12-04T00:00:00Z",
-                    myReview = review(at = "2026-12-05T00:00:00Z", onCommit = "first-commit"),
-                ),
+                ) {
+                    myReview = review(at = "2026-12-05T00:00:00Z", onCommit = "first-commit")
+                },
             )
 
         var page: ListChangeListsResponse? = null
