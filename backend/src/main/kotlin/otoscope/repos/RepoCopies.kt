@@ -2,32 +2,42 @@ package otoscope.repos
 
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.sync.Mutex
+import otoscope.GitHubApi
 
 /**
- * Keeps one [RepoCopy] per GitHub repo under the data directory. Create a single instance for the
- * whole backend and share it between requests: it is thread-safe, and it hands every caller the
- * same [RepoCopy] for a repo, so that copy's lock stops two fetches running on the repo at once.
- *
- * Only a user who GitHub says can read the repo gets its copy, so what a copy serves is never
- * served to someone who can't read the repo.
+ * Hands out the backend's copy of a repo to a user GitHub says can read it, so what a copy serves
+ * is never served to someone who can't. Create a single instance for the whole backend and share it
+ * between requests: it is thread-safe, and the copies it hands out for a repo share one lock, so
+ * two fetches never run on the repo at once.
  *
  * ```
- * copies.forRepository(access).fetchPullRequest(access, 12, "main")
+ * val copy = copies.fetchCopy(accessToken, "acme", "widgets") ?: throw NotFoundException()
+ * copy.fetchPullRequest(number = 12, baseBranch = "main")
  * ```
  */
 class RepoCopies(
     private val directory: Path,
+    private val github: GitHubApi,
     private val git: Git = Git(),
     private val remoteUrl: (String) -> String = { "https://github.com/$it.git" },
 ) {
-    private val copies = ConcurrentHashMap<String, RepoCopy>()
+    private val fetchLocks = ConcurrentHashMap<String, Mutex>()
 
-    fun forRepository(access: RepoReadAccess): RepoCopy {
-        val fullName = access.repository
+    /**
+     * The repo's copy, reading as the user, or null if the repo doesn't exist or the user can't see
+     * it.
+     */
+    suspend fun fetchCopy(accessToken: String, owner: String, repo: String): RepoCopy? {
+        val fullName = github.fetchRepositoryFullName(accessToken, owner, repo) ?: return null
         require(NAME.matches(fullName)) { "Not a repo name: $fullName" }
-        return copies.computeIfAbsent(fullName) {
-            RepoCopy(fullName, directory.resolve("$fullName.git"), remoteUrl(fullName), git)
-        }
+        return RepoCopy(
+            directory = directory.resolve("$fullName.git"),
+            remoteUrl = remoteUrl(fullName),
+            accessToken = accessToken,
+            fetchLock = fetchLocks.computeIfAbsent(fullName) { Mutex() },
+            git = git,
+        )
     }
 
     private companion object {

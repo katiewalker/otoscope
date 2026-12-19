@@ -52,26 +52,27 @@ class GitHubApiTest {
         }
 
     @Test
-    fun `Give access to the repo when GitHub shows it to the user`() =
+    fun `Return the repo's full name when GitHub shows it to the user`() =
         runBlocking<Unit> {
             answers += """{"data":{"repository":{"nameWithOwner":"acme/widgets"}}}"""
 
-            val access = github.fetchRepoReadAccess("ghu_rin", owner = "acme", repo = "widgets")
+            val fullName =
+                github.fetchRepositoryFullName("ghu_rin", owner = "acme", repo = "Widgets")
 
             assertEquals("Bearer ghu_rin", authorization)
-            assertEquals("acme/widgets", access?.repository)
-            assertEquals("ghu_rin", access?.accessToken)
+            assertEquals("acme/widgets", fullName)
         }
 
     @Test
-    fun `Give no access to a repo GitHub hides from the user`() =
+    fun `Return no name for a repo GitHub hides from the user`() =
         runBlocking<Unit> {
             answers +=
                 """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository."}]}"""
 
-            val access = github.fetchRepoReadAccess("ghu_rin", owner = "acme", repo = "private")
+            val fullName =
+                github.fetchRepositoryFullName("ghu_rin", owner = "acme", repo = "private")
 
-            assertNull(access)
+            assertNull(fullName)
         }
 
     @Test
