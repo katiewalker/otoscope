@@ -11,46 +11,45 @@ import otoscope.api.model.ReasonForShowing
 class ChangeListFactsTest {
     @Test
     fun `Show "not reviewed yet" and "opened" for a CL the user hasn't reviewed`() {
-        val cl = facts(openedAt = hour(1), latestCommitAt = hour(0))
+        val changeList = facts(openedAt = hour(1), latestCommitAt = hour(0))
 
-        val s = cl.toSummary()
+        val summary = changeList.toSummary()
 
-        assertEquals(ReasonForShowing.NOT_REVIEWED_YET, s.reason)
-        assertEquals(Activity(ActivityKind.OPENED, hour(1).toString()), s.lastActivity)
+        assertEquals(ReasonForShowing.NOT_REVIEWED_YET, summary.reason)
+        assertEquals(Activity(ActivityKind.OPENED, hour(1).toString()), summary.lastActivity)
     }
 
     @Test
     fun `Show "pushed" when the author pushed after opening a CL the user hasn't reviewed`() {
-        val cl = facts(openedAt = hour(0), latestCommitAt = hour(5))
+        val changeList = facts(openedAt = hour(0), latestCommitAt = hour(5))
 
-        val s = cl.toSummary()
+        val summary = changeList.toSummary()
 
-        assertEquals(ReasonForShowing.NOT_REVIEWED_YET, s.reason)
-        assertEquals(Activity(ActivityKind.PUSHED, hour(5).toString()), s.lastActivity)
+        assertEquals(ReasonForShowing.NOT_REVIEWED_YET, summary.reason)
+        assertEquals(Activity(ActivityKind.PUSHED, hour(5).toString()), summary.lastActivity)
     }
 
     @Test
     fun `Leave a CL off the list when nothing happened after the user's review`() {
-        val cl = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2))
+        val changeList = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2))
 
-        val waiting = cl.isWaitingOnUser()
+        val waiting = changeList.isWaitingOnUser()
 
         assertFalse(waiting)
     }
 
     @Test
-    fun `Bring a CL back for another round when the author pushes after the review`() {
-        val cl = facts(openedAt = hour(0), latestCommitAt = hour(3), reviewedAt = hour(2))
+    fun `Leave a CL off the list when the author only pushes after the review`() {
+        val changeList = facts(openedAt = hour(0), latestCommitAt = hour(3), reviewedAt = hour(2))
 
-        val s = cl.toSummary()
+        val waiting = changeList.isWaitingOnUser()
 
-        assertEquals(ReasonForShowing.BACK_FOR_ANOTHER_ROUND, s.reason)
-        assertEquals(Activity(ActivityKind.PUSHED, hour(3).toString()), s.lastActivity)
+        assertFalse(waiting)
     }
 
     @Test
     fun `Bring a CL back for another round when the author comments after the review`() {
-        val cl =
+        val changeList =
             facts(
                 openedAt = hour(0),
                 latestCommitAt = hour(0),
@@ -58,15 +57,15 @@ class ChangeListFactsTest {
                 authorCommentedAt = hour(4),
             )
 
-        val s = cl.toSummary()
+        val summary = changeList.toSummary()
 
-        assertEquals(ReasonForShowing.BACK_FOR_ANOTHER_ROUND, s.reason)
-        assertEquals(Activity(ActivityKind.REPLIED, hour(4).toString()), s.lastActivity)
+        assertEquals(ReasonForShowing.BACK_FOR_ANOTHER_ROUND, summary.reason)
+        assertEquals(Activity(ActivityKind.REPLIED, hour(4).toString()), summary.lastActivity)
     }
 
     @Test
     fun `Ignore author comments from before the review`() {
-        val cl =
+        val changeList =
             facts(
                 openedAt = hour(0),
                 latestCommitAt = hour(0),
@@ -74,14 +73,14 @@ class ChangeListFactsTest {
                 authorCommentedAt = hour(1),
             )
 
-        val waiting = cl.isWaitingOnUser()
+        val waiting = changeList.isWaitingOnUser()
 
         assertFalse(waiting)
     }
 
     @Test
-    fun `Bring a CL back for another round when the author asks for another review without pushing`() {
-        val cl =
+    fun `Bring a CL back for another round when the author asks for another review`() {
+        val changeList =
             facts(
                 openedAt = hour(0),
                 latestCommitAt = hour(0),
@@ -90,10 +89,13 @@ class ChangeListFactsTest {
                 updatedAt = hour(6),
             )
 
-        val s = cl.toSummary()
+        val summary = changeList.toSummary()
 
-        assertEquals(ReasonForShowing.BACK_FOR_ANOTHER_ROUND, s.reason)
-        assertEquals(Activity(ActivityKind.REVIEW_REQUESTED, hour(6).toString()), s.lastActivity)
+        assertEquals(ReasonForShowing.BACK_FOR_ANOTHER_ROUND, summary.reason)
+        assertEquals(
+            Activity(ActivityKind.REVIEW_REQUESTED, hour(6).toString()),
+            summary.lastActivity,
+        )
     }
 
     @Test
@@ -107,19 +109,16 @@ class ChangeListFactsTest {
 
     @Test
     fun `Show "waiting on author" for a CL with nothing new since the user's review`() {
-        val cl = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2))
+        val changeList = facts(openedAt = hour(0), latestCommitAt = hour(0), reviewedAt = hour(2))
 
-        val s = cl.toSummary()
+        val summary = changeList.toSummary()
 
-        assertEquals(ReasonForShowing.WAITING_ON_AUTHOR, s.reason)
+        assertEquals(ReasonForShowing.WAITING_ON_AUTHOR, summary.reason)
     }
 
     private fun hour(n: Int) = Instant.parse("2026-12-01T00:00:00Z").plusSeconds(n * 3600L)
 
-    /**
-     * A CL in acme/widgets whose latest commit was pushed at [latestCommitAt]. If [reviewedAt] is
-     * set, the user reviewed the latest commit pushed by then.
-     */
+    /** A CL in acme/widgets whose latest commit was made at [latestCommitAt]. */
     private fun facts(
         userIsAuthor: Boolean = false,
         openedAt: Instant,
@@ -144,14 +143,8 @@ class ChangeListFactsTest {
             deletions = 2,
             changedFiles = 3,
             userIsAuthor = userIsAuthor,
-            lastReview =
-                reviewedAt?.let {
-                    ChangeListFacts.Review(
-                        it,
-                        if (latestCommitAt <= it) "latest-commit" else "earlier-commit",
-                    )
-                },
-            latestCommit = ChangeListFacts.CommitPoint("latest-commit", latestCommitAt),
+            lastReviewedAt = reviewedAt,
+            latestCommitAt = latestCommitAt,
             reviewRequested = reviewRequested,
             authorCommentedAt = authorCommentedAt,
         )

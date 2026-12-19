@@ -26,18 +26,14 @@ data class ChangeListFacts(
     val deletions: Int,
     val changedFiles: Int,
     val userIsAuthor: Boolean,
-    /** The user's latest submitted review, if any. */
-    val lastReview: Review?,
-    val latestCommit: CommitPoint?,
+    /** When the user last submitted a review, if they have. */
+    val lastReviewedAt: Instant?,
+    val latestCommitAt: Instant?,
     /** The user is asked to review the CL right now. */
     val reviewRequested: Boolean,
     /** When the author last submitted review comments, such as replies, after the user's review. */
     val authorCommentedAt: Instant?,
 ) {
-    data class Review(val submittedAt: Instant, val commit: String?)
-
-    data class CommitPoint(val id: String, val madeAt: Instant)
-
     /** True if the CL is someone else's and isn't waiting on its author. */
     fun isWaitingOnUser(): Boolean =
         !userIsAuthor && reasonAndActivity().first != ReasonForShowing.WAITING_ON_AUTHOR
@@ -62,35 +58,27 @@ data class ChangeListFacts(
      *
      * Not reviewed yet: no submitted review from the user.
      *
-     * Back for another round: reviewed, and since then the author pushed (the head commit differs
-     * from the reviewed one), commented on the CL (such as replying to a thread), or asked for the
-     * user's review again.
+     * Back for another round: reviewed, and since then the author commented on the CL (such as
+     * replying to a thread) or asked for the user's review again. Pushes alone don't count, since
+     * the author may not be ready for another look.
      *
      * Otherwise it's waiting on the author.
      */
     private fun reasonAndActivity(): Pair<ReasonForShowing, Activity> {
-        val latestCommitAfterOpeningAt = latestCommit?.madeAt?.takeIf { it.isAfter(openedAt) }
         val latestAuthorAction =
-            latestCommitAfterOpeningAt?.let { Activity(ActivityKind.PUSHED, it.toString()) }
+            latestCommitAt
+                ?.takeIf { it.isAfter(openedAt) }
+                ?.let { Activity(ActivityKind.PUSHED, it.toString()) }
                 ?: Activity(ActivityKind.OPENED, openedAt.toString())
-        val review = lastReview ?: return ReasonForShowing.NOT_REVIEWED_YET to latestAuthorAction
-        val since = review.submittedAt
-        val pushed = latestCommit != null && latestCommit.id != review.commit
+        val reviewedAt =
+            lastReviewedAt ?: return ReasonForShowing.NOT_REVIEWED_YET to latestAuthorAction
         val candidates = buildList {
-            if (pushed)
-                add(
-                    Activity(
-                        ActivityKind.PUSHED,
-                        maxOf(latestCommit.madeAt, openedAt).toString(),
-                    ),
-                )
             authorCommentedAt
-                ?.takeIf { it.isAfter(since) }
+                ?.takeIf { it.isAfter(reviewedAt) }
                 ?.let { add(Activity(ActivityKind.REPLIED, it.toString())) }
             // GitHub drops a request once the user reviews, so a request now was made since then.
             // GitHub keeps no time for a request, so use the pull request's last change.
-            if (reviewRequested && !pushed)
-                add(Activity(ActivityKind.REVIEW_REQUESTED, updatedAt.toString()))
+            if (reviewRequested) add(Activity(ActivityKind.REVIEW_REQUESTED, updatedAt.toString()))
         }
         if (candidates.isEmpty()) return ReasonForShowing.WAITING_ON_AUTHOR to latestAuthorAction
         return ReasonForShowing.BACK_FOR_ANOTHER_ROUND to candidates.maxBy { Instant.parse(it.at) }
@@ -107,10 +95,6 @@ data class ChangeListFacts(
                 pullRequest.author?.let {
                     GitHubUser(login = it.login, name = it.onUser?.name, avatarUrl = it.avatarUrl)
                 } ?: GHOST
-            val userLatestReview =
-                pullRequest.userReviews?.nodes?.filterNotNull()?.lastOrNull()?.let { review ->
-                    review.submittedAt?.let { Review(Instant.parse(it), review.commit?.oid) }
-                }
             val latestCommit = pullRequest.commits.nodes?.filterNotNull()?.lastOrNull()?.commit
             return ChangeListFacts(
                 id =
@@ -127,9 +111,11 @@ data class ChangeListFacts(
                 deletions = pullRequest.deletions,
                 changedFiles = pullRequest.changedFiles,
                 userIsAuthor = author.login.equals(login, ignoreCase = true),
-                lastReview = userLatestReview,
-                latestCommit =
-                    latestCommit?.let { CommitPoint(it.oid, Instant.parse(it.committedDate)) },
+                lastReviewedAt =
+                    pullRequest.userReviews?.nodes?.lastOrNull()?.submittedAt?.let {
+                        Instant.parse(it)
+                    },
+                latestCommitAt = latestCommit?.let { Instant.parse(it.committedDate) },
                 reviewRequested = pullRequest.viewerLatestReviewRequest != null,
                 authorCommentedAt = authorCommentedAt,
             )
