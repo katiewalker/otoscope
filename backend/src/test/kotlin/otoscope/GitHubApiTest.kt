@@ -14,11 +14,11 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import otoscope.GitHubJson.firstPage
-import otoscope.GitHubJson.latestReview
 import otoscope.GitHubJson.pullRequest
 import otoscope.GitHubJson.repositoryPullRequest
 import otoscope.GitHubJson.review
+import otoscope.GitHubJson.reviewBy
+import otoscope.GitHubJson.reviewPage
 import otoscope.GitHubJson.searchPage
 import otoscope.api.model.Activity
 import otoscope.api.model.ActivityKind
@@ -254,7 +254,7 @@ class GitHubApiTest {
         }
 
     @Test
-    fun `Fetch the rest of the CL's latest reviews when GitHub sends only the first 100`() =
+    fun `Show the author's reply to the user's review, since GitHub lists it among the CL's reviews`() =
         runBlocking<Unit> {
             val reviewedAt = "2026-12-02T00:00:00Z"
             val samRepliedAt = "2026-12-03T00:00:00Z"
@@ -266,18 +266,51 @@ class GitHubApiTest {
                     openedAt = "2026-12-01T00:00:00Z",
                 ) {
                     myReview = review(at = reviewedAt, onCommit = "first-commit")
-                    latestReviews =
-                        firstPage(moreCursor = "more-reviews", latestReview(rin.login, reviewedAt))
+                    recentReviews =
+                        reviewPage(
+                            earlierCursor = "earlier-reviews",
+                            reviewBy(rin.login, reviewedAt),
+                            reviewBy(sam.login, samRepliedAt),
+                        )
                 }
             answers += searchPage(found = 1, hasNextPage = false, endCursor = null, pullRequest)
-            answers +=
-                """{"data":{"node":{"__typename":"PullRequest","latestReviews":${firstPage(moreCursor = null, latestReview(sam.login, samRepliedAt))}}}}"""
 
             val list =
                 github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
 
             assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
-            assertTrue(""""cursor":"more-reviews"""" in requests[1], requests[1])
+            assertEquals(1, requests.size, "Reviews before the user's needn't be fetched")
+        }
+
+    @Test
+    fun `Fetch earlier reviews to find the author's reply when the latest 100 all came after it`() =
+        runBlocking<Unit> {
+            val reviewedAt = "2026-12-02T00:00:00Z"
+            val samRepliedAt = "2026-12-03T00:00:00Z"
+            val pullRequest =
+                pullRequest(
+                    number = 7,
+                    title = "Add a gear",
+                    author = sam,
+                    openedAt = "2026-12-01T00:00:00Z",
+                ) {
+                    myReview = review(at = reviewedAt, onCommit = "first-commit")
+                    // Stands in for 100 reviews by someone else, all after Sam's reply.
+                    recentReviews =
+                        reviewPage(
+                            earlierCursor = "earlier-reviews",
+                            reviewBy("kim-reviewer", "2026-12-04T00:00:00Z"),
+                        )
+                }
+            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, pullRequest)
+            answers +=
+                """{"data":{"node":{"__typename":"PullRequest","reviews":${reviewPage(earlierCursor = null, reviewBy(rin.login, reviewedAt), reviewBy(sam.login, samRepliedAt))}}}}"""
+
+            val list =
+                github.listChangeLists(rin, resumeToken = null).changeLists.map { it.toSummary() }
+
+            assertEquals(Activity(ActivityKind.REPLIED, samRepliedAt), list.single().lastActivity)
+            assertTrue(""""cursor":"earlier-reviews"""" in requests[1], requests[1])
         }
 
     // A fake GitHub GraphQL endpoint: tests queue its answers, one per request.
