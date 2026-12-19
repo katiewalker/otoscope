@@ -11,7 +11,8 @@ export function ChangeListRow({ cl }: { cl: ChangeListSummary }) {
           {cl.reason === 'NOT_REVIEWED_YET' && <span className="chip">Not started</span>}
         </span>
         <span className="cl-meta">
-          {owner}/{repo} #{changeListNumber} · by {cl.author.username} · {activityText(cl.lastActivity)}
+          {owner}/{repo} #{changeListNumber} · by {cl.author.username} ·{' '}
+          {activityText(cl.lastActivity)}
         </span>
       </div>
       <div className="cl-stats">

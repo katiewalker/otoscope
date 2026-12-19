@@ -9,7 +9,8 @@ export function SignedIn({ children }: { children: ReactNode }) {
   const viewer = useQuery(viewerQuery)
   if (viewer.isPending) return null
   if (viewer.error && isSignedOut(viewer.error)) return <SignInPage />
-  if (viewer.error) return <p className="page-message">Couldn't reach otoscope. {viewer.error.message}</p>
+  if (viewer.error)
+    return <p className="page-message">Couldn't reach otoscope. {viewer.error.message}</p>
   return <>{children}</>
 }
 

@@ -16,7 +16,8 @@ export function ListScreen() {
 
 function ListScreenBody() {
   const [search, setSearch] = useState('')
-  const { model, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useChangeListsScreen(search)
+  const { model, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } =
+    useChangeListsScreen(search)
   return (
     <div className="screen">
       <header className="top-bar list-top-bar">
@@ -40,7 +41,9 @@ function ListScreenBody() {
         )}
         {isPending && <p className="page-message">Loading…</p>}
         {error && <p className="page-message">Couldn't load your CLs. {error.message}</p>}
-        {model?.empty === 'nothing-waiting' && <p className="page-message">Nothing waiting on you.</p>}
+        {model?.empty === 'nothing-waiting' && (
+          <p className="page-message">Nothing waiting on you.</p>
+        )}
         {model?.empty === 'no-match' && <p className="page-message">No CLs match the search.</p>}
         {model && model.changeLists.length > 0 && (
           <section className="cl-list" aria-label={`${model.count} CLs`}>
@@ -55,7 +58,13 @@ function ListScreenBody() {
           </section>
         )}
         {hasNextPage && (
-          <button className="show-more" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
+          <button
+            className="show-more"
+            onClick={() => {
+              void fetchNextPage()
+            }}
+            disabled={isFetchingNextPage}
+          >
             {isFetchingNextPage ? 'Loading…' : 'Show more'}
           </button>
         )}
