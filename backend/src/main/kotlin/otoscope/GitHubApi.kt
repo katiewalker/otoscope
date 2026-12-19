@@ -15,7 +15,6 @@ import otoscope.github.graphql.GetGitHubViewerQuery
 import otoscope.github.graphql.SearchGitHubPullRequestsQuery
 import otoscope.github.graphql.fragment.GitHubPullRequest
 import otoscope.github.graphql.fragment.GitHubReviewPage
-import otoscope.repos.RepoReadAccess
 import otoscope.types.ChangeListDetails
 import otoscope.types.ChangeListFacts
 import otoscope.types.ChangeListId
@@ -105,15 +104,12 @@ class GitHubApi(http: HttpClient) {
         )
     }
 
-    /** Proof that the user can read the repo, or null if it doesn't exist or they can't see it. */
-    suspend fun fetchRepoReadAccess(
-        accessToken: String,
-        owner: String,
-        repo: String,
-    ): RepoReadAccess? {
-        val repository = query(accessToken, GetGitHubRepositoryQuery(owner, repo)).repository
-        return repository?.let { RepoReadAccess(it.nameWithOwner, accessToken) }
-    }
+    /**
+     * The repo's `owner/name` as GitHub spells it, or null if it doesn't exist or the user can't
+     * see it.
+     */
+    suspend fun fetchRepositoryFullName(accessToken: String, owner: String, repo: String): String? =
+        query(accessToken, GetGitHubRepositoryQuery(owner, repo)).repository?.nameWithOwner
 
     /**
      * When [pullRequest]'s author last submitted a review, such as a reply to a thread, after the
