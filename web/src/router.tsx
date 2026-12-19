@@ -3,10 +3,12 @@ import {
   createRoute,
   createRouter,
   Outlet,
+  type RouterHistory,
 } from '@tanstack/react-router'
 import type { QueryClient } from '@tanstack/react-query'
 import { ListScreen } from './screens/ListScreen'
 import { ReviewScreen } from './screens/ReviewScreen'
+import { parseRangeSearch } from './range'
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: () => <Outlet />,
@@ -25,13 +27,14 @@ export const reviewRoute = createRoute({
     parse: (params) => ({ ...params, changeListNumber: Number(params.changeListNumber) }),
     stringify: (params) => ({ ...params, changeListNumber: String(params.changeListNumber) }),
   },
+  validateSearch: parseRangeSearch,
   component: ReviewScreen,
 })
 
 const routeTree = rootRoute.addChildren([listRoute, reviewRoute])
 
-export function makeRouter(queryClient: QueryClient) {
-  return createRouter({ routeTree, context: { queryClient } })
+export function makeRouter(queryClient: QueryClient, history?: RouterHistory) {
+  return createRouter({ routeTree, context: { queryClient }, history })
 }
 
 declare module '@tanstack/react-router' {

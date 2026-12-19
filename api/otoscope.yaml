@@ -14,6 +14,7 @@ paths:
   /GetDiff: { $ref: 'GetDiff.yaml#/path' }
   /GetFileLines: { $ref: 'GetFileLines.yaml#/path' }
   /ListThreads: { $ref: 'ListThreads.yaml#/path' }
+  /WatchChanges: { $ref: 'WatchChanges.yaml#/path' }
 components:
   parameters:
     Owner:
@@ -67,6 +68,11 @@ components:
       required: [message]
       properties:
         message: { type: string }
+
+    # ---- WatchChanges messages ----
+    ChangeListUpdated: { $ref: 'WatchChanges.yaml#/schemas/ChangeListUpdated' }
+    ChangeListRemoved: { $ref: 'WatchChanges.yaml#/schemas/ChangeListRemoved' }
+    ReloadNeeded: { $ref: 'WatchChanges.yaml#/schemas/ReloadNeeded' }
 
     # ---- Shared types ----
     Person:
