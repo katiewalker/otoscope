@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeRouter } from '../router'
 
@@ -24,7 +25,12 @@ const changeList = {
     changedFiles: 1,
   },
   descriptionHtml: '<p>Hello</p>',
-  commits: ['c1', 'c2', 'c3'].map((id) => ({ id })),
+  base: 'c0',
+  commits: [
+    { id: 'c1', kind: 'COMMIT', madeAt: '2026-12-01T09:00:00Z' },
+    { id: 'c2', kind: 'MERGE', madeAt: '2026-12-02T09:00:00Z' },
+    { id: 'c3', kind: 'COMMIT', madeAt: '2026-12-03T09:00:00Z' },
+  ],
   lastReviewed: 'c1',
 }
 
@@ -94,5 +100,88 @@ describe('the review screen address', () => {
 
     await screen.findByText('Hello')
     expect(requestedUrls()[0]?.searchParams.has('view')).toBe(false)
+  })
+})
+
+describe('the review screen timeline', () => {
+  it('Select a preset only while the shown range matches it', async () => {
+    openAt('/acme/widgets/7?from=c1&to=c3')
+    const sinceLastReview = await screen.findByRole('button', { name: 'Since last review' })
+
+    expect(sinceLastReview).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Whole PR' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+  })
+
+  it('Select Whole PR when the address names no range', async () => {
+    openAt('/acme/widgets/7')
+
+    expect(await screen.findByRole('button', { name: 'Whole PR' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
+  it('Show the whole PR when the user picks Whole PR', async () => {
+    const router = openAt('/acme/widgets/7?from=c1&to=c3')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Whole PR' }))
+
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({})
+    })
+  })
+
+  it('Show the commits after the last review when the user picks Since last review', async () => {
+    const router = openAt('/acme/widgets/7')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Since last review' }))
+
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ from: 'c1', to: 'c3' })
+    })
+  })
+
+  it('Turn off Since last review when the user has not reviewed the CL', async () => {
+    fetchMock.mockImplementation((request) =>
+      Promise.resolve(
+        Response.json(
+          new URL(request.url).pathname.endsWith('/GetViewer')
+            ? { viewer: person }
+            : { ...changeList, lastReviewed: null },
+        ),
+      ),
+    )
+    openAt('/acme/widgets/7')
+
+    expect(await screen.findByRole('button', { name: 'Since last review' })).toBeDisabled()
+  })
+
+  it('Move the right handle to a commit halfway between the handles', async () => {
+    const router = openAt('/acme/widgets/7?from=c1&to=c3')
+    await screen.findByRole('list', { name: 'Commits' })
+
+    await userEvent.click(screen.getByRole('button', { name: /Merge/ }))
+
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ from: 'c1', to: 'c2' })
+    })
+  })
+
+  it('Draw a circle for a merge, a square for a commit, and master for the base', async () => {
+    openAt('/acme/widgets/7')
+    const track = await screen.findByRole('list', { name: 'Commits' })
+
+    const marks = Array.from(track.querySelectorAll('button'))
+
+    expect(marks.map((mark) => mark.className)).toEqual([
+      'mark commit',
+      'mark commit',
+      'mark merge',
+      'mark commit',
+    ])
+    expect(marks[0]).toHaveAccessibleName('master')
   })
 })

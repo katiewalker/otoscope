@@ -1,0 +1,27 @@
+.range-presets {
+  display: flex;
+  gap: 4px;
+}
+.range-presets button {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.range-presets button:hover:not(:disabled) {
+  background: var(--lilac);
+}
+.range-presets button[aria-pressed='true'] {
+  border-color: var(--indigo);
+  background: var(--lilac);
+  color: var(--indigo-dark);
+}
+.range-presets button:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.6;
+}

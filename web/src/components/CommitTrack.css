@@ -1,0 +1,42 @@
+.commit-track {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+  overflow-x: auto;
+}
+.commit-track li {
+  display: flex;
+}
+.mark {
+  position: relative;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 2px solid var(--line);
+  background: var(--paper);
+  cursor: pointer;
+}
+.mark.merge {
+  border-radius: 50%;
+}
+.mark[data-in-range='true'] {
+  border-color: var(--indigo);
+  background: var(--indigo);
+}
+.mark:hover {
+  border-color: var(--indigo-dark);
+}
+.mark[data-last-reviewed='true']::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 2px);
+  width: 2px;
+  height: 5px;
+  background: var(--ink-2);
+  transform: translateX(-50%);
+}
