@@ -38,6 +38,7 @@ schemas:
         type: array
         description: The branch's history, oldest first.
         items: { $ref: 'ChangeList.yaml#/schemas/Commit' }
+      approved: { type: boolean, description: "Whether the user's latest submitted review is an approval" }
       lastReviewed:
         type: string
         nullable: true
