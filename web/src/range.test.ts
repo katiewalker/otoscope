@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { parseRangeSearch, presetCommits, rangeRequest } from './range'
+import {
+  moveNearerHandle,
+  parseRangeSearch,
+  presetCommits,
+  rangeRequest,
+  shownRange,
+} from './range'
 
 describe('parseRangeSearch', () => {
   it('reads a range', () => {
@@ -52,5 +58,58 @@ describe('presetCommits', () => {
   it('waits until the CL can say', () => {
     expect(presetCommits({ view: 'since-last-review' }, {})).toBeNull()
     expect(presetCommits({ view: 'since-last-review' }, { ...cl, lastReviewed: null })).toBeNull()
+  })
+})
+
+describe('shownRange', () => {
+  const changeList = { base: 'c0', commits: [{ id: 'c1' }, { id: 'c2' }] }
+
+  it('shows the whole PR, from the base to the newest commit, when the address names no range', () => {
+    expect(shownRange({}, changeList)).toEqual({ from: 'c0', to: 'c2' })
+  })
+
+  it('shows the range in the address', () => {
+    expect(shownRange({ from: 'c1', to: 'c1' }, changeList)).toEqual({ from: 'c1', to: 'c1' })
+  })
+
+  it('has no range until the CL has a base and commits', () => {
+    expect(shownRange({}, { commits: [{ id: 'c1' }] })).toBeNull()
+    expect(shownRange({}, { base: 'c0', commits: [] })).toBeNull()
+  })
+})
+
+describe('moveNearerHandle', () => {
+  const commitIds = ['c0', 'c1', 'c2', 'c3', 'c4']
+
+  it('moves the left handle when the click is nearer to it', () => {
+    expect(moveNearerHandle(commitIds, { from: 'c0', to: 'c4' }, 'c1')).toEqual({
+      from: 'c1',
+      to: 'c4',
+    })
+  })
+
+  it('moves the right handle when the click is nearer to it', () => {
+    expect(moveNearerHandle(commitIds, { from: 'c0', to: 'c4' }, 'c3')).toEqual({
+      from: 'c0',
+      to: 'c3',
+    })
+  })
+
+  it('moves the right handle when the click is halfway between the handles', () => {
+    expect(moveNearerHandle(commitIds, { from: 'c0', to: 'c4' }, 'c2')).toEqual({
+      from: 'c0',
+      to: 'c2',
+    })
+  })
+
+  it('moves the right handle for a click beyond it', () => {
+    expect(moveNearerHandle(commitIds, { from: 'c1', to: 'c2' }, 'c4')).toEqual({
+      from: 'c1',
+      to: 'c4',
+    })
+  })
+
+  it('does nothing for a commit that is not on the timeline', () => {
+    expect(moveNearerHandle(commitIds, { from: 'c0', to: 'c4' }, 'elsewhere')).toBeNull()
   })
 })

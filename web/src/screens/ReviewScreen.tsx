@@ -6,6 +6,7 @@ import { ApiError } from '../api/client'
 import { changeListQuery } from '../api/queries'
 import { FileList } from '../components/FileList'
 import { SignedIn } from '../components/SignedIn'
+import { Timeline } from '../components/Timeline'
 import { presetCommits, rangeRequest } from '../range'
 import { reviewRoute } from '../router'
 
@@ -63,6 +64,7 @@ function ReviewScreenBody() {
         </p>
       )}
       {changeListDetails.data && <Description html={changeListDetails.data.descriptionHtml} />}
+      {changeListDetails.data && <Timeline changeList={changeListDetails.data} search={search} />}
       {changeListDetails.data?.files && (
         <FileList changeList={changeList} files={changeListDetails.data.files} />
       )}

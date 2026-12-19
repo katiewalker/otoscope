@@ -39,3 +39,34 @@ export function presetCommits(
   if (!newest || !cl.lastReviewed) return null
   return { from: cl.lastReviewed, to: newest.id }
 }
+
+/**
+ * The two commits the screen shows: the address's range, or else the whole PR, from the base to the
+ * newest commit. Null while the CL can't say.
+ */
+export function shownRange(
+  search: RangeSearch,
+  cl: { base?: string; commits?: { id: string }[] },
+): { from: string; to: string } | null {
+  if (search.from && search.to) return { from: search.from, to: search.to }
+  const newest = cl.commits?.at(-1)
+  if (!cl.base || !newest) return null
+  return { from: cl.base, to: newest.id }
+}
+
+/**
+ * The range after the user clicks [clicked]: the handle nearer to it moves there, so the handles
+ * never cross. Null for a commit outside [commitIds].
+ */
+export function moveNearerHandle(
+  commitIds: string[],
+  range: { from: string; to: string },
+  clicked: string,
+): { from: string; to: string } | null {
+  const clickedIndex = commitIds.indexOf(clicked)
+  const fromIndex = commitIds.indexOf(range.from)
+  const toIndex = commitIds.indexOf(range.to)
+  if (clickedIndex < 0 || fromIndex < 0 || toIndex < 0) return null
+  const movesLeftHandle = clickedIndex - fromIndex < toIndex - clickedIndex
+  return movesLeftHandle ? { from: clicked, to: range.to } : { from: range.from, to: clicked }
+}
