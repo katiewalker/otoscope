@@ -163,7 +163,7 @@ describe('the review screen timeline', () => {
     const router = openAt('/acme/widgets/7?from=c1&to=c3')
     await screen.findByRole('list', { name: 'Commits' })
 
-    await userEvent.click(screen.getAllByRole('button', { name: /Merge/ })[0] as HTMLElement)
+    await userEvent.click(screen.getByRole('button', { name: /Merge/ }))
 
     await waitFor(() => {
       expect(router.state.location.search).toEqual({ from: 'c1', to: 'c2' })
