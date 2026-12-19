@@ -1,3 +1,4 @@
+import './SignedIn.css'
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { isSignedOut } from '../api/client'
