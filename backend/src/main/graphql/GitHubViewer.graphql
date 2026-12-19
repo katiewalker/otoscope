@@ -1,5 +1,5 @@
 # The user the token belongs to.
-query GitHubViewer {
+query GetGitHubViewer {
   viewer {
     databaseId
     login

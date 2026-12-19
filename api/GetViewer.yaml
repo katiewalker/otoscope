@@ -1,4 +1,3 @@
-# GetViewer: the signed-in user, for the top bar. Referenced from otoscope.yaml.
 path:
   get:
     operationId: GetViewer

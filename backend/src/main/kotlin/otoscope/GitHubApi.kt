@@ -9,10 +9,10 @@ import io.ktor.client.HttpClient
 import io.ktor.http.HttpStatusCode
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Person
-import otoscope.github.graphql.GitHubMoreLatestReviewsQuery
-import otoscope.github.graphql.GitHubPullRequestByNumberQuery
-import otoscope.github.graphql.GitHubSearchPullRequestsQuery
-import otoscope.github.graphql.GitHubViewerQuery
+import otoscope.github.graphql.GetGitHubLatestReviewsQuery
+import otoscope.github.graphql.GetGitHubPullRequestQuery
+import otoscope.github.graphql.GetGitHubViewerQuery
+import otoscope.github.graphql.SearchGitHubPullRequestsQuery
 import otoscope.github.graphql.fragment.GitHubLatestReview
 import otoscope.github.graphql.fragment.GitHubPullRequest
 import otoscope.types.ChangeListDetails
@@ -21,14 +21,13 @@ import otoscope.types.ChangeListPage
 
 /**
  * GitHub's GraphQL API, called with a user's access token. Nothing is cached, so losing access on
- * GitHub takes effect on the next call. Throws [NotSignedIn] if GitHub rejects the token, and
- * [NotFound] if the user can't see what they asked for.
+ * GitHub takes effect on the next call. Throws [NotSignedIn] if GitHub rejects the token.
  *
  * ```
  * val github = GitHubApi(http)
  * val me: Person = github.viewer(accessToken).person
  * val firstPage = github.listChangeLists(user, resumeToken = null)
- * val cl = github.getChangeList(user, ChangeListRef("acme", "widgets", 1))
+ * val details = github.fetchChangeList(user, ChangeListRef("acme", "widgets", 1))
  * ```
  */
 class GitHubApi(http: HttpClient) {
@@ -42,7 +41,7 @@ class GitHubApi(http: HttpClient) {
     data class Viewer(val id: Long, val person: Person)
 
     suspend fun viewer(accessToken: String): Viewer {
-        val viewer = query(accessToken, GitHubViewerQuery()).viewer
+        val viewer = query(accessToken, GetGitHubViewerQuery()).viewer
         val id =
             checkNotNull(viewer.databaseId) { "GitHub didn't send ${viewer.login}'s ID" }.toLong()
         return Viewer(
@@ -59,7 +58,7 @@ class GitHubApi(http: HttpClient) {
         val results =
             query(
                     user.accessToken,
-                    GitHubSearchPullRequestsQuery(
+                    SearchGitHubPullRequestsQuery(
                         SEARCH,
                         user.login,
                         Optional.presentIfNotNull(resumeToken),
@@ -81,11 +80,12 @@ class GitHubApi(http: HttpClient) {
         )
     }
 
-    suspend fun getChangeList(user: UserTokens, ref: ChangeListRef): ChangeListDetails {
+    /** The CL, or null if it doesn't exist or the user can't see it. */
+    suspend fun fetchChangeList(user: UserTokens, ref: ChangeListRef): ChangeListDetails? {
         val pullRequestAndBody =
             query(
                     user.accessToken,
-                    GitHubPullRequestByNumberQuery(
+                    GetGitHubPullRequestQuery(
                         ref.owner,
                         ref.repo,
                         ref.changeListNumber,
@@ -93,8 +93,7 @@ class GitHubApi(http: HttpClient) {
                     ),
                 )
                 .repository
-                ?.pullRequest
-                ?: throw NotFound("No CL ${ref.owner}/${ref.repo}#${ref.changeListNumber}")
+                ?.pullRequest ?: return null
         val pullRequest = pullRequestAndBody.gitHubPullRequest
         val latestReviews = fetchAllLatestReviews(user.accessToken, pullRequest)
         return ChangeListDetails(
@@ -115,7 +114,7 @@ class GitHubApi(http: HttpClient) {
         while (nextPageCursor != null) {
             val nextPage =
                 checkNotNull(
-                    query(accessToken, GitHubMoreLatestReviewsQuery(pullRequest.id, nextPageCursor))
+                    query(accessToken, GetGitHubLatestReviewsQuery(pullRequest.id, nextPageCursor))
                         .node
                         ?.onPullRequest
                         ?.latestReviews,
@@ -139,10 +138,7 @@ class GitHubApi(http: HttpClient) {
                 throw NotSignedIn("GitHub rejected the token")
             throw exception
         }
-        // A repo or pull request the user can't see comes back as null data plus a NOT_FOUND error;
-        // callers turn the null into NotFound.
-        // GitHub puts "type" at the top level of each error, which Apollo keeps in
-        // nonStandardFields.
+        // Something GitHub can't find, or the user can't see, is left null in the data.
         val errors =
             response.errors.orEmpty().filter { it.nonStandardFields?.get("type") != "NOT_FOUND" }
         if (errors.isNotEmpty())

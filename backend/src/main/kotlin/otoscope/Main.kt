@@ -12,6 +12,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.http.content.singlePageApplication
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.NotFoundException
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
@@ -25,7 +26,6 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
-import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.server.sessions.SessionTransportTransformerMessageAuthentication
 import io.ktor.server.sessions.Sessions
@@ -34,18 +34,13 @@ import io.ktor.server.sessions.cookie
 import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
 import io.ktor.server.sessions.set
-import io.ktor.server.util.getOrFail
 import io.ktor.utils.io.toByteArray
 import java.security.SecureRandom
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
-import otoscope.api.model.ChangeListRef
 import otoscope.api.model.Error
-import otoscope.api.model.GetChangeListResponse
-import otoscope.api.model.GetViewerResponse
-import otoscope.api.model.ListChangeListsResponse
 import otoscope.webhooks.WebhookHandler
 import otoscope.webhooks.WebhookResult
 import otoscope.webhooks.WebhookVerifier
@@ -62,6 +57,7 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
     val store = TokenStore(config.dataDir.resolve("tokens.enc"), config.tokenKey)
     val github = GitHubApi(http)
     val auth = GitHubAuth(config, store, http, github)
+    val api = OtoscopeApi(github)
     val webhooks = WebhookHandler(WebhookVerifier(config.webhookSecret), auth)
 
     install(CallLogging) { filter { !it.request.path().startsWith("/assets/") } }
@@ -79,7 +75,7 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
             call.sessions.clear<SignIn>()
             call.respond(HttpStatusCode.Unauthorized, Error(exception.message ?: "Not signed in"))
         }
-        exception<NotFound> { call, exception ->
+        exception<NotFoundException> { call, exception ->
             call.respond(HttpStatusCode.NotFound, Error(exception.message ?: "Not found"))
         }
         // Ktor throws this for a missing or malformed parameter, e.g. from getOrFail.
@@ -94,9 +90,16 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
 
     routing {
         get("/healthz") { call.respondText("ok") }
-        route("/auth") { signInRoutes(auth) }
+
+        get("/auth/login") { startSignIn(auth) }
+        get("/auth/callback") { finishSignIn(auth) }
+        post("/auth/logout") { signOut() }
+
         post("/webhook/github") { receiveWebhook(webhooks) }
-        route("/api") { apiRoutes(auth, github) }
+
+        read("/api/GetViewer", auth) { api.getViewer(it) }
+        read("/api/ListChangeLists", auth) { api.listChangeLists(it, request.queryParameters) }
+        read("/api/GetChangeList", auth) { api.getChangeList(it, request.queryParameters) }
 
         // Any other GET gets the web app, which routes in the browser.
         config.webDir?.let { dir ->
@@ -129,66 +132,36 @@ private fun Application.installSessions(config: Config) {
     }
 }
 
-private fun Route.apiRoutes(auth: GitHubAuth, github: GitHubApi) {
-    read("GetViewer", auth) {
-        GetViewerResponse(viewer = github.viewer(it.accessToken).person)
-    }
-    read("ListChangeLists", auth) {
-        val page = github.listChangeLists(it, resumeToken = request.queryParameters["resumeToken"])
-        ListChangeListsResponse(
-            changeLists =
-                page.changeLists.filter { cl -> cl.isWaitingOnUser() }.map { cl -> cl.toSummary() },
-            resumeToken = page.resumeToken,
-            searchLimitReached = page.searchLimitReached,
-        )
-    }
-    read("GetChangeList", auth) {
-        val parameters = request.queryParameters
-        val ref =
-            ChangeListRef(
-                parameters.getOrFail("owner"),
-                parameters.getOrFail("repo"),
-                parameters.getOrFail<Int>("changeListNumber"),
-            )
-        val details = github.getChangeList(it, ref)
-        GetChangeListResponse(
-            summary = details.facts.toSummary(),
-            descriptionHtml = details.descriptionHtml,
-        )
-    }
+private suspend fun RoutingContext.startSignIn(auth: GitHubAuth) {
+    val state = ByteArray(24).also(SecureRandom()::nextBytes).toHex()
+    val returnTo =
+        call.request.queryParameters["returnTo"]?.takeIf {
+            it.startsWith("/") && !it.startsWith("//")
+        } ?: "/"
+    call.sessions.set(SignInState(state, returnTo))
+    call.respondRedirect(auth.authorizeUrl(state))
 }
 
-private fun Route.signInRoutes(auth: GitHubAuth) {
-    val random = SecureRandom()
-    get("/login") {
-        val state = ByteArray(24).also(random::nextBytes).toHex()
-        val returnTo =
-            call.request.queryParameters["returnTo"]?.takeIf {
-                it.startsWith("/") && !it.startsWith("//")
-            } ?: "/"
-        call.sessions.set(SignInState(state, returnTo))
-        call.respondRedirect(auth.authorizeUrl(state))
+private suspend fun RoutingContext.finishSignIn(auth: GitHubAuth) {
+    val expected = call.sessions.get<SignInState>()
+    call.sessions.clear<SignInState>()
+    val code = call.request.queryParameters["code"]
+    val state = call.request.queryParameters["state"]
+    if (expected == null || code == null || state != expected.state) {
+        call.respondText(
+            "Sign-in failed. Go back to otoscope and try again.",
+            status = HttpStatusCode.BadRequest,
+        )
+        return
     }
-    get("/callback") {
-        val expected = call.sessions.get<SignInState>()
-        call.sessions.clear<SignInState>()
-        val code = call.request.queryParameters["code"]
-        val state = call.request.queryParameters["state"]
-        if (expected == null || code == null || state != expected.state) {
-            call.respondText(
-                "Sign-in failed. Go back to otoscope and try again.",
-                status = HttpStatusCode.BadRequest,
-            )
-            return@get
-        }
-        call.sessions.set(auth.completeSignIn(code))
-        call.respondRedirect(expected.returnTo)
-    }
-    post("/logout") {
-        // Signs out this browser only. The tokens stay, so other browsers stay signed in.
-        call.sessions.clear<SignIn>()
-        call.respond(HttpStatusCode.NoContent)
-    }
+    call.sessions.set(auth.completeSignIn(code))
+    call.respondRedirect(expected.returnTo)
+}
+
+/** Signs out this browser only. The tokens stay, so other browsers stay signed in. */
+private suspend fun RoutingContext.signOut() {
+    call.sessions.clear<SignIn>()
+    call.respond(HttpStatusCode.NoContent)
 }
 
 private suspend fun RoutingContext.receiveWebhook(webhooks: WebhookHandler) {
@@ -208,13 +181,13 @@ private suspend fun RoutingContext.receiveWebhook(webhooks: WebhookHandler) {
     }
 }
 
-/** Serves GET /api/<name>, answering with what [answer] returns as the signed-in user. */
+/** Serves GET [path], answering with what [answer] returns as the signed-in user. */
 private inline fun <reified T : Any> Route.read(
-    name: String,
+    path: String,
     auth: GitHubAuth,
     crossinline answer: suspend ApplicationCall.(UserTokens) -> T,
 ) =
-    get("/$name") {
+    get(path) {
         call.respond(auth.asUser(call.sessions.get<SignIn>()) { call.answer(it) })
     }
 

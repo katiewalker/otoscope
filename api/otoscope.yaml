@@ -19,7 +19,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     NotFound:
-      description: The CL doesn't exist or the user can't read it.
+      description: What was asked for doesn't exist, or the user can't see it.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
