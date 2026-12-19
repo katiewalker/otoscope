@@ -57,14 +57,6 @@ schemas:
       COMMIT: a commit with one parent, a square on the timeline.
       MERGE: a commit with two parents, usually master merged in, a circle on the timeline.
     enum: [COMMIT, MERGE]
-  View:
-    type: object
-    description: Which two points of the CL's history to show. from and to are required for RANGE and left out otherwise.
-    required: [kind]
-    properties:
-      kind: { $ref: '#/schemas/ViewKind' }
-      from: { type: string, description: Commit ID }
-      to: { type: string, description: Commit ID }
   ViewKind:
     type: string
     description: |

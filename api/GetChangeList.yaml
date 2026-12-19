@@ -10,11 +10,10 @@ path:
       - name: view
         in: query
         required: false
-        description: |
-          Which view to open on, as view[kind], view[from] and view[to]. Leave out for WHOLE_PR.
-        style: deepObject
-        explode: true
-        schema: { $ref: 'ChangeList.yaml#/schemas/View' }
+        description: Which view to open on. Leave out for WHOLE_PR. For RANGE, also give from and to.
+        schema: { $ref: 'ChangeList.yaml#/schemas/ViewKind' }
+      - { $ref: 'otoscope.yaml#/components/parameters/From' }
+      - { $ref: 'otoscope.yaml#/components/parameters/To' }
     responses:
       '200':
         description: OK

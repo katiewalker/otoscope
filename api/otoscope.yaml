@@ -30,10 +30,21 @@ components:
       name: view
       in: query
       required: true
-      description: Which two points of the CL's history to show, as view[kind], view[from] and view[to].
-      style: deepObject
-      explode: true
-      schema: { $ref: 'ChangeList.yaml#/schemas/View' }
+      description: |
+        Which two points of the CL's history to show. For RANGE, also give from and to.
+      schema: { $ref: 'ChangeList.yaml#/schemas/ViewKind' }
+    From:
+      name: from
+      in: query
+      required: false
+      description: Commit ID the range starts at. Required for view=RANGE, left out otherwise.
+      schema: { type: string }
+    To:
+      name: to
+      in: query
+      required: false
+      description: Commit ID the range ends at. Required for view=RANGE, left out otherwise.
+      schema: { type: string }
   responses:
     Unauthorized:
       description: Not signed in, or the session has ended.

@@ -7,6 +7,8 @@ path:
       - { $ref: 'otoscope.yaml#/components/parameters/Repo' }
       - { $ref: 'otoscope.yaml#/components/parameters/ChangeListNumber' }
       - { $ref: 'otoscope.yaml#/components/parameters/RequiredView' }
+      - { $ref: 'otoscope.yaml#/components/parameters/From' }
+      - { $ref: 'otoscope.yaml#/components/parameters/To' }
     responses:
       '200':
         description: OK
