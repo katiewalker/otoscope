@@ -8,7 +8,7 @@ schemas:
       status: { $ref: '#/schemas/FileStatus' }
       additions: { type: integer, format: int32 }
       deletions: { type: integer, format: int32 }
-      lineCount: { type: integer, format: int32, description: Lines in the file at the view's "to" commit, for the last gap }
+      lineCount: { type: integer, format: int32, description: How many lines the file has at the view's "to" commit, so the web app can show how many unchanged lines follow the last hunk }
       binary: { type: boolean, description: Binary files have no hunks }
       hunks:
         type: array
