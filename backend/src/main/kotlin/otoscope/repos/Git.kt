@@ -12,13 +12,20 @@ import kotlinx.coroutines.withContext
  * val head = git.run(listOf("--git-dir=repo.git", "rev-parse", "HEAD"))
  * ```
  */
-class Git(private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
-    /** Throws if git exits with an error. [environment] is added to otoscope's own. */
+class Git(
+    /** Added to the environment of every command. */
+    private val baseEnvironment: Map<String, String> = emptyMap(),
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    /**
+     * Throws if git exits with an error. [environment] is added to otoscope's own and the base
+     * environment.
+     */
     suspend fun run(args: List<String>, environment: Map<String, String> = emptyMap()): String =
         withContext(dispatcher) {
             val process =
                 ProcessBuilder(listOf("git") + args)
-                    .apply { environment().putAll(environment) }
+                    .apply { environment().putAll(baseEnvironment + environment) }
                     .start()
             try {
                 process.outputStream.close()
@@ -26,8 +33,9 @@ class Git(private val dispatcher: CoroutineDispatcher = Dispatchers.IO) {
                 val errorOutput = async { process.errorStream.readBytes().decodeToString() }
                 val output = process.inputStream.readBytes().decodeToString()
                 val exitCode = process.waitFor()
+                val errorMessage = errorOutput.await()
                 check(exitCode == 0) {
-                    "git ${args.joinToString(" ")} exited with $exitCode: ${errorOutput.await()}"
+                    "git ${args.joinToString(" ")} exited with $exitCode: $errorMessage"
                 }
                 output
             } finally {

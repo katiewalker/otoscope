@@ -36,6 +36,30 @@ class LocalRepository(val directory: Path) {
         return git("rev-parse", "HEAD").trim()
     }
 
+    /** Commits on [branch], creating it from the current commit if it doesn't exist. */
+    fun branchCommit(branch: String, message: String, files: Map<String, String>): String {
+        if (git("branch", "--list", branch).isBlank()) git("branch", branch)
+        git("checkout", "--quiet", branch)
+        return commit(message, files)
+    }
+
+    /** Merges [other] into [branch] and returns the merge commit. */
+    fun merge(branch: String, other: String): String {
+        git("checkout", "--quiet", branch)
+        git(
+            "-c",
+            "user.name=sam-author",
+            "-c",
+            "user.email=sam@example.com",
+            "merge",
+            "--quiet",
+            "--no-ff",
+            "--message=Merge $other",
+            other,
+        )
+        return git("rev-parse", "HEAD").trim()
+    }
+
     fun git(vararg args: String): String = runBlocking {
         Git().run(listOf("-C", directory.toString()) + args)
     }
