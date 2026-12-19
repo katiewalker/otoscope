@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import otoscope.GitHubJson.firstPage
@@ -125,26 +126,25 @@ class GitHubApiTest {
                 }
             answers += repositoryPullRequest(pullRequest)
 
-            val details = github.getChangeList(rin, ChangeListRef("acme", "widgets", 7))
+            val details = github.fetchChangeList(rin, ChangeListRef("acme", "widgets", 7))
 
-            assertEquals("<p>Adds a gear.</p>", details.descriptionHtml)
-            assertEquals(ChangeListRef("acme", "widgets", 7), details.facts.ref)
-            assertEquals("Add a gear", details.facts.title)
-            assertEquals(sam, details.facts.author)
+            assertEquals("<p>Adds a gear.</p>", details?.descriptionHtml)
+            assertEquals(ChangeListRef("acme", "widgets", 7), details?.facts?.ref)
+            assertEquals("Add a gear", details?.facts?.title)
+            assertEquals(sam, details?.facts?.author)
         }
 
     @Test
-    fun `Throw NotFound when GitHub can't find the CL or the user can't see it`() {
-        // GitHub's answer for a repo that doesn't exist or that the user can't see.
-        answers +=
-            """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/secret'."}]}"""
+    fun `Return no CL when GitHub can't find it or the user can't see it`() =
+        runBlocking<Unit> {
+            // GitHub's answer for a repo that doesn't exist or that the user can't see.
+            answers +=
+                """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/secret'."}]}"""
 
-        val result = runCatching {
-            runBlocking { github.getChangeList(rin, ChangeListRef("acme", "secret", 7)) }
+            val details = github.fetchChangeList(rin, ChangeListRef("acme", "secret", 7))
+
+            assertNull(details)
         }
-
-        assertIs<NotFound>(result.exceptionOrNull())
-    }
 
     @Test
     fun `Treat a CL opened by its address as asked for again when GitHub says the user is asked`() =
@@ -164,11 +164,11 @@ class GitHubApiTest {
                 }
             answers += repositoryPullRequest(pullRequest)
 
-            val details = github.getChangeList(rin, ChangeListRef("acme", "widgets", 7))
+            val details = github.fetchChangeList(rin, ChangeListRef("acme", "widgets", 7))
 
             assertEquals(
                 Activity(ActivityKind.REVIEW_REQUESTED, changedAt),
-                details.facts.toSummary().lastActivity,
+                details?.facts?.toSummary()?.lastActivity,
             )
         }
 

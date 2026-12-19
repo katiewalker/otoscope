@@ -43,6 +43,13 @@ class FakeGitHub {
     /** What the pull request search answers, built with [GitHubJson.searchPage]. */
     var searchPage = GitHubJson.searchPage(found = 0, hasNextPage = false, endCursor = null)
 
+    /**
+     * What a request for one pull request answers. By default, GitHub's answer for a repo that
+     * doesn't exist or that the user can't see.
+     */
+    var pullRequestAnswer =
+        """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository."}]}"""
+
     /** The GraphQL requests otoscope sent, as JSON. */
     val graphqlRequests = mutableListOf<String>()
 
@@ -82,7 +89,8 @@ class FakeGitHub {
                 val request = req.body.toByteArray().decodeToString()
                 graphqlRequests += request
                 val answer =
-                    if ("GitHubSearchPullRequests" in request) searchPage
+                    if ("SearchGitHubPullRequests" in request) searchPage
+                    else if ("GetGitHubPullRequest" in request) pullRequestAnswer
                     else
                         """{"data":{"viewer":{"databaseId":${user.id},"login":"${user.login}","name":"${user.name}","avatarUrl":"${user.avatarUrl}"}}}"""
                 respond(answer, headers = JSON)

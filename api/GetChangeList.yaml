@@ -1,4 +1,3 @@
-# GetChangeList: everything the review screen needs to open a change list. Referenced from otoscope.yaml.
 path:
   get:
     operationId: GetChangeList

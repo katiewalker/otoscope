@@ -1,4 +1,3 @@
-# ChangeList: the types that describe a change list. Referenced from the call files.
 schemas:
   ChangeListRef:
     description: One CL, as in github.com/<owner>/<repo>/pull/<changeListNumber>
