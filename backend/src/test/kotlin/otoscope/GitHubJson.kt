@@ -4,6 +4,10 @@ import otoscope.types.GitHubUser
 
 /** GitHub GraphQL answers for tests, built from the values a test cares about. */
 object GitHubJson {
+    /** GetChangeList's answer: the pull request built by [pullRequest], found by its number. */
+    fun repositoryPullRequest(pullRequest: String) =
+        """{"data":{"repository":{"pullRequest":$pullRequest}}}"""
+
     /** A search page of pull requests, of [found] in all. */
     fun searchPage(found: Int, hasNextPage: Boolean, endCursor: String?, vararg nodes: String) =
         """{"data":{"search":{"issueCount":$found,"pageInfo":{"hasNextPage":$hasNextPage,"endCursor":${endCursor?.let { "\"$it\"" }}},"nodes":[${nodes.joinToString()}]}}}"""
@@ -39,6 +43,8 @@ object GitHubJson {
         var updatedAt = openedAt
         var latestReviews = firstPage(moreCursor = null)
         var reviewRequested = false
+        /** The description, which only GetChangeList's query asks for. */
+        var bodyHtml: String? = null
 
         fun toJson() =
             """
@@ -49,6 +55,7 @@ object GitHubJson {
              "myReviews":{"nodes":[${myReview.orEmpty()}]},
              "commits":{"nodes":[{"commit":{"oid":"first-commit","committedDate":"2026-11-30T00:00:00Z"}}]},
              "viewerLatestReviewRequest":${if (reviewRequested) """{"id":"request"}""" else "null"},
+             ${bodyHtml?.let { """"bodyHTML":"$it",""" }.orEmpty()}
              "latestReviews":$latestReviews}
             """
     }

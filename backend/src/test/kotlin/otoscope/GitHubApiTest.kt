@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import otoscope.GitHubJson.firstPage
 import otoscope.GitHubJson.latestReview
 import otoscope.GitHubJson.pullRequest
+import otoscope.GitHubJson.repositoryPullRequest
 import otoscope.GitHubJson.review
 import otoscope.GitHubJson.searchPage
 import otoscope.api.model.Activity
@@ -114,22 +115,23 @@ class GitHubApiTest {
     @Test
     fun `Return the CL's facts and description`() =
         runBlocking<Unit> {
-            val pr =
+            val pullRequest =
                 pullRequest(
                     number = 7,
                     title = "Add a gear",
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
-                )
-            answers +=
-                """{"data":{"repository":{"pullRequest":${pr.trimEnd().dropLast(1)},"bodyHTML":"<p>Adds a gear.</p>"}}}}"""
+                ) {
+                    bodyHtml = "<p>Adds a gear.</p>"
+                }
+            answers += repositoryPullRequest(pullRequest)
 
-            val cl = github.getChangeList(rin, ChangeListId("acme", "widgets", 7))
+            val details = github.getChangeList(rin, ChangeListId("acme", "widgets", 7))
 
-            assertEquals("<p>Adds a gear.</p>", cl.descriptionHtml)
-            assertEquals(ChangeListId("acme", "widgets", 7), cl.facts.id)
-            assertEquals("Add a gear", cl.facts.title)
-            assertEquals(sam, cl.facts.author)
+            assertEquals("<p>Adds a gear.</p>", details.descriptionHtml)
+            assertEquals(ChangeListId("acme", "widgets", 7), details.facts.id)
+            assertEquals("Add a gear", details.facts.title)
+            assertEquals(sam, details.facts.author)
         }
 
     @Test
@@ -149,7 +151,7 @@ class GitHubApiTest {
     fun `Treat a CL opened by its address as asked for again when GitHub says the user is asked`() =
         runBlocking<Unit> {
             val changedAt = "2026-12-03T00:00:00Z"
-            val pr =
+            val pullRequest =
                 pullRequest(
                     number = 7,
                     title = "Add a gear",
@@ -159,15 +161,15 @@ class GitHubApiTest {
                     updatedAt = changedAt
                     myReview = review(at = "2026-12-02T00:00:00Z", onCommit = "first-commit")
                     reviewRequested = true
+                    bodyHtml = ""
                 }
-            answers +=
-                """{"data":{"repository":{"pullRequest":${pr.trimEnd().dropLast(1)},"bodyHTML":""}}}}"""
+            answers += repositoryPullRequest(pullRequest)
 
-            val cl = github.getChangeList(rin, ChangeListId("acme", "widgets", 7))
+            val details = github.getChangeList(rin, ChangeListId("acme", "widgets", 7))
 
             assertEquals(
                 Activity(ActivityKind.REVIEW_REQUESTED, changedAt),
-                cl.facts.toSummary().lastActivity,
+                details.facts.toSummary().lastActivity,
             )
         }
 
@@ -256,7 +258,7 @@ class GitHubApiTest {
         runBlocking<Unit> {
             val reviewedAt = "2026-12-02T00:00:00Z"
             val samRepliedAt = "2026-12-03T00:00:00Z"
-            val cl =
+            val pullRequest =
                 pullRequest(
                     number = 7,
                     title = "Add a gear",
@@ -267,7 +269,7 @@ class GitHubApiTest {
                     latestReviews =
                         firstPage(moreCursor = "more-reviews", latestReview(rin.login, reviewedAt))
                 }
-            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, cl)
+            answers += searchPage(found = 1, hasNextPage = false, endCursor = null, pullRequest)
             answers +=
                 """{"data":{"node":{"__typename":"PullRequest","latestReviews":${firstPage(moreCursor = null, latestReview(sam.login, samRepliedAt))}}}}"""
 

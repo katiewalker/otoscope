@@ -75,19 +75,19 @@ fun Application.otoscope(config: Config, http: HttpClient = defaultHttpClient())
     }
     installSessions(config)
     install(StatusPages) {
-        exception<NotSignedIn> { call, e ->
+        exception<NotSignedIn> { call, exception ->
             call.sessions.clear<SignIn>()
-            call.respond(HttpStatusCode.Unauthorized, Error(e.message ?: "Not signed in"))
+            call.respond(HttpStatusCode.Unauthorized, Error(exception.message ?: "Not signed in"))
         }
-        exception<NotFound> { call, e ->
-            call.respond(HttpStatusCode.NotFound, Error(e.message ?: "Not found"))
+        exception<NotFound> { call, exception ->
+            call.respond(HttpStatusCode.NotFound, Error(exception.message ?: "Not found"))
         }
         // Ktor throws this for a missing or malformed parameter, e.g. from getOrFail.
-        exception<BadRequestException> { call, e ->
-            call.respond(HttpStatusCode.BadRequest, Error(e.message ?: "Bad request"))
+        exception<BadRequestException> { call, exception ->
+            call.respond(HttpStatusCode.BadRequest, Error(exception.message ?: "Bad request"))
         }
-        exception<Throwable> { call, e ->
-            log.error("Request failed: ${call.request.path()}", e)
+        exception<Throwable> { call, exception ->
+            log.error("Request failed: ${call.request.path()}", exception)
             call.respond(HttpStatusCode.InternalServerError, Error("Something went wrong"))
         }
     }
@@ -143,17 +143,17 @@ private fun Route.apiRoutes(auth: GitHubAuth, github: GitHubApi) {
         )
     }
     read("GetChangeList", auth) {
-        val query = request.queryParameters
+        val parameters = request.queryParameters
         val id =
             ChangeListId(
-                query.getOrFail("owner"),
-                query.getOrFail("repo"),
-                query.getOrFail<Int>("changeListNumber"),
+                parameters.getOrFail("owner"),
+                parameters.getOrFail("repo"),
+                parameters.getOrFail<Int>("changeListNumber"),
             )
-        val cl = github.getChangeList(it, id)
+        val details = github.getChangeList(it, id)
         GetChangeListResponse(
-            summary = cl.facts.toSummary(),
-            descriptionHtml = cl.descriptionHtml,
+            summary = details.facts.toSummary(),
+            descriptionHtml = details.descriptionHtml,
         )
     }
 }

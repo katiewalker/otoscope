@@ -15,7 +15,7 @@ export function ReviewScreen() {
 
 function ReviewScreenBody() {
   const changeList = reviewRoute.useParams()
-  const q = useQuery(changeListQuery(changeList))
+  const changeListDetails = useQuery(changeListQuery(changeList))
   const { owner, repo, changeListNumber } = changeList
   return (
     <div className="screen">
@@ -26,22 +26,22 @@ function ReviewScreenBody() {
           </svg>
         </Link>
         <div className="review-title">
-          <span className="title">{q.data?.summary.title ?? ''}</span>
+          <span className="title">{changeListDetails.data?.summary.title ?? ''}</span>
           <span className="meta">
             {owner}/{repo} #{changeListNumber}
-            {q.data && ` · ${q.data.summary.author.username}`}
+            {changeListDetails.data && ` · ${changeListDetails.data.summary.author.username}`}
           </span>
         </div>
       </header>
-      {q.isPending && <p className="page-message">Loading…</p>}
-      {q.error && (
+      {changeListDetails.isPending && <p className="page-message">Loading…</p>}
+      {changeListDetails.error && (
         <p className="page-message">
-          {q.error instanceof ApiError && q.error.status === 404
+          {changeListDetails.error instanceof ApiError && changeListDetails.error.status === 404
             ? "This CL doesn't exist, or you can't see it."
-            : `Couldn't load this CL. ${q.error.message}`}
+            : `Couldn't load this CL. ${changeListDetails.error.message}`}
         </p>
       )}
-      {q.data && <Description html={q.data.descriptionHtml} />}
+      {changeListDetails.data && <Description html={changeListDetails.data.descriptionHtml} />}
     </div>
   )
 }

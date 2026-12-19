@@ -28,7 +28,7 @@ import otoscope.types.GitHubUser
  * val github = GitHubApi(http)
  * val me: GitHubUser = github.viewer(accessToken).user
  * val firstPage = github.listChangeLists(user, resumeToken = null)
- * val cl = github.getChangeList(user, ChangeListId("acme", "widgets", 1))
+ * val details = github.getChangeList(user, ChangeListId("acme", "widgets", 1))
  * ```
  */
 class GitHubApi(http: HttpClient) {
@@ -82,7 +82,7 @@ class GitHubApi(http: HttpClient) {
     }
 
     suspend fun getChangeList(user: UserTokens, id: ChangeListId): ChangeListDetails {
-        val pullRequest =
+        val pullRequestAndBody =
             query(
                     user.accessToken,
                     GitHubPullRequestByNumberQuery(
@@ -94,11 +94,11 @@ class GitHubApi(http: HttpClient) {
                 )
                 .repository
                 ?.pullRequest ?: throw NotFound("No CL ${id.owner}/${id.repo}#${id.number}")
-        val fields = pullRequest.gitHubPullRequest
-        val latestReviews = fetchAllLatestReviews(user.accessToken, fields)
+        val pullRequest = pullRequestAndBody.gitHubPullRequest
+        val latestReviews = fetchAllLatestReviews(user.accessToken, pullRequest)
         return ChangeListDetails(
-            ChangeListFacts.fromPullRequest(user.login, fields, latestReviews),
-            pullRequest.bodyHTML,
+            ChangeListFacts.fromPullRequest(user.login, pullRequest, latestReviews),
+            pullRequestAndBody.bodyHTML,
         )
     }
 
