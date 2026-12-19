@@ -8,9 +8,12 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
-import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
 import io.ktor.server.application.install
+import io.ktor.server.auth.Authentication
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
+import io.ktor.server.auth.session
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.http.content.singlePageApplication
 import io.ktor.server.netty.Netty
@@ -28,7 +31,6 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
-import io.ktor.server.routing.intercept
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
@@ -87,6 +89,7 @@ fun Application.otoscope(
     }
     install(SSE)
     installSessions(config)
+    installSignedInCheck(auth)
     install(StatusPages) {
         exception<NotSignedIn> { call, exception ->
             call.sessions.clear<SignIn>()
@@ -117,7 +120,7 @@ fun Application.otoscope(
         read("/api/GetViewer", auth) { api.getViewer(it) }
         read("/api/ListChangeLists", auth) { api.listChangeLists(it, request.queryParameters) }
         read("/api/GetChangeList", auth) { api.getChangeList(it, request.queryParameters) }
-        watch("/api/WatchChanges", auth) { signIn, lastEventId ->
+        watch("/api/WatchChanges") { signIn, lastEventId ->
             api.watchChanges(signIn, lastEventId)
         }
 
@@ -126,6 +129,32 @@ fun Application.otoscope(
             singlePageApplication {
                 filesPath = dir.toString()
                 defaultPage = "index.html"
+            }
+        }
+    }
+}
+
+private const val SIGNED_IN = "signed-in"
+
+/**
+ * Protects the routes inside authenticate([SIGNED_IN]): they answer 401 unless the user is signed
+ * in.
+ */
+private fun Application.installSignedInCheck(auth: GitHubAuth) {
+    val log = LoggerFactory.getLogger("otoscope")
+    install(Authentication) {
+        session<SignIn>(SIGNED_IN) {
+            validate { signIn ->
+                try {
+                    auth.asUser(signIn) { signIn }
+                } catch (exception: NotSignedIn) {
+                    log.info("Refused user {}: {}", signIn.userId, exception.message)
+                    null
+                }
+            }
+            challenge {
+                call.sessions.clear<SignIn>()
+                call.respond(HttpStatusCode.Unauthorized, Error("Not signed in"))
             }
         }
     }
@@ -217,29 +246,26 @@ private inline fun <reified T : Any> Route.read(
  */
 private fun Route.watch(
     path: String,
-    auth: GitHubAuth,
     messages: (SignIn, lastEventId: String?) -> Flow<ServerSentEvent>,
 ) {
     val log = LoggerFactory.getLogger("otoscope")
     route(path, HttpMethod.Get) {
-        // Once the stream starts the status is sent, so the session is checked before that.
-        intercept(ApplicationCallPipeline.Plugins) {
-            auth.asUser(call.sessions.get<SignIn>()) {}
-        }
-        sse {
-            heartbeat()
-            val signIn = checkNotNull(call.sessions.get<SignIn>())
-            messages(signIn, call.request.header("Last-Event-ID"))
-                .catch { exception ->
-                    if (exception is NotSignedIn) {
-                        log.info("Ended a watch: {}", exception.message)
-                    } else {
-                        // The response has already started, so StatusPages can't log this.
-                        log.error("Watch failed", exception)
-                        throw exception
+        authenticate(SIGNED_IN) {
+            sse {
+                heartbeat()
+                val signIn = checkNotNull(call.principal<SignIn>())
+                messages(signIn, call.request.header("Last-Event-ID"))
+                    .catch { exception ->
+                        if (exception is NotSignedIn) {
+                            log.info("Ended a watch: {}", exception.message)
+                        } else {
+                            // The response has already started, so StatusPages can't log this.
+                            log.error("Watch failed", exception)
+                            throw exception
+                        }
                     }
-                }
-                .collect { send(it) }
+                    .collect { send(it) }
+            }
         }
     }
 }
