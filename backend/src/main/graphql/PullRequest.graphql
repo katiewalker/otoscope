@@ -15,9 +15,9 @@ fragment GitHubPullRequest on PullRequest {
   repository { name owner { login } }
   author { login avatarUrl ... on User { name } }
   userReviews: reviews(last: 1, author: $login, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
-    nodes { submittedAt commit { oid } }
+    nodes { submittedAt }
   }
-  commits(last: 1) { nodes { commit { oid committedDate } } }
+  commits(last: 1) { nodes { commit { committedDate } } }
   # Set while the viewer is asked to review the pull request.
   viewerLatestReviewRequest { id }
   # The 100 most recent reviews, listed oldest to newest. Replying to a review thread submits a

@@ -182,7 +182,7 @@ class AppTest {
                     author = sam,
                     openedAt = "2026-12-04T00:00:00Z",
                 ) {
-                    userReview = review(at = "2026-12-05T00:00:00Z", onCommit = "first-commit")
+                    userReview = review(at = "2026-12-05T00:00:00Z")
                 },
             )
 

@@ -159,7 +159,7 @@ class GitHubApiTest {
                     openedAt = "2026-12-01T00:00:00Z",
                 ) {
                     updatedAt = changedAt
-                    userReview = review(at = "2026-12-02T00:00:00Z", onCommit = "first-commit")
+                    userReview = review(at = "2026-12-02T00:00:00Z")
                     reviewRequested = true
                     bodyHtml = ""
                 }
@@ -212,7 +212,7 @@ class GitHubApiTest {
                     openedAt = "2026-12-01T00:00:00Z",
                 ) {
                     updatedAt = changedAt
-                    userReview = review(at = reviewedAt, onCommit = "first-commit")
+                    userReview = review(at = reviewedAt)
                     reviewRequested = true
                 }
             val notAsked =
@@ -223,7 +223,7 @@ class GitHubApiTest {
                     openedAt = "2026-12-01T00:00:00Z",
                 ) {
                     updatedAt = changedAt
-                    userReview = review(at = reviewedAt, onCommit = "first-commit")
+                    userReview = review(at = reviewedAt)
                 }
             answers +=
                 searchPage(found = 2, hasNextPage = false, endCursor = null, askedAgain, notAsked)
@@ -265,7 +265,7 @@ class GitHubApiTest {
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
                 ) {
-                    userReview = review(at = reviewedAt, onCommit = "first-commit")
+                    userReview = review(at = reviewedAt)
                     recentReviews =
                         reviewPage(
                             earlierCursor = "earlier-reviews",
@@ -293,7 +293,7 @@ class GitHubApiTest {
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
                 ) {
-                    userReview = review(at = reviewedAt, onCommit = "first-commit")
+                    userReview = review(at = reviewedAt)
                     recentReviews =
                         reviewPage(
                             earlierCursor = "earlier-reviews",
@@ -321,7 +321,7 @@ class GitHubApiTest {
                     author = sam,
                     openedAt = "2026-12-01T00:00:00Z",
                 ) {
-                    userReview = review(at = reviewedAt, onCommit = "first-commit")
+                    userReview = review(at = reviewedAt)
                     // Stands in for 100 reviews by someone else, all after Sam's reply.
                     recentReviews =
                         reviewPage(
