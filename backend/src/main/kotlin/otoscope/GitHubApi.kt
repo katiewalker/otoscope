@@ -11,8 +11,8 @@ import otoscope.api.model.Person
 import otoscope.github.graphql.GitHubMoreLatestReviewsQuery
 import otoscope.github.graphql.GitHubSearchPullRequestsQuery
 import otoscope.github.graphql.GitHubViewerQuery
-import otoscope.github.graphql.fragment.GitHubLatestReviewFields
-import otoscope.github.graphql.fragment.GitHubPullRequestFields
+import otoscope.github.graphql.fragment.GitHubLatestReview
+import otoscope.github.graphql.fragment.GitHubPullRequest
 import otoscope.types.ChangeListFacts
 import otoscope.types.ChangeListPage
 
@@ -53,7 +53,7 @@ class GitHubApi(http: HttpClient) {
      */
     suspend fun listChangeLists(user: UserTokens, resumeToken: String?): ChangeListPage {
         val position = resumeToken?.let(SearchPosition::parse) ?: SearchPosition(Search.REQUESTED)
-        val search =
+        val results =
             query(
                     user.accessToken,
                     GitHubSearchPullRequestsQuery(
@@ -64,89 +64,65 @@ class GitHubApi(http: HttpClient) {
                 )
                 .search
         val changeLists =
-            search.nodes
+            results.nodes
                 .orEmpty()
-                .mapNotNull { it?.onPullRequest?.gitHubPullRequestFields }
-                .map { facts(user, it, reviewRequested = position.search == Search.REQUESTED) }
-        val next =
-            if (search.pageInfo.hasNextPage) position.copy(cursor = search.pageInfo.endCursor)
-            else position.search.next?.let { SearchPosition(it) }
+                .mapNotNull { it?.onPullRequest?.gitHubPullRequest }
+                .map { pullRequest ->
+                    ChangeListFacts.fromPullRequest(
+                        user.login,
+                        pullRequest,
+                        reviewRequested = position.search == Search.REQUESTED,
+                        allLatestReviews(user.accessToken, pullRequest),
+                    )
+                }
+        val nextPosition =
+            if (results.pageInfo.hasNextPage) position.copy(cursor = results.pageInfo.endCursor)
+            else position.search.nextSearch?.let { SearchPosition(it) }
         // Go straight on to the next search rather than send an empty page.
-        if (changeLists.isEmpty() && !search.pageInfo.hasNextPage && next != null)
-            return listChangeLists(user, next.toString())
+        if (changeLists.isEmpty() && !results.pageInfo.hasNextPage && nextPosition != null)
+            return listChangeLists(user, nextPosition.toString())
         return ChangeListPage(
             changeLists = changeLists,
-            resumeToken = next?.toString(),
-            searchLimitReached = search.issueCount > SEARCH_LIMIT,
+            resumeToken = nextPosition?.toString(),
+            searchLimitReached = results.issueCount > SEARCH_LIMIT,
         )
     }
 
-    /** The CL's facts, after fetching the rest of any list GitHub cut off at 100 items. */
-    private suspend fun facts(
-        user: UserTokens,
-        pr: GitHubPullRequestFields,
-        reviewRequested: Boolean,
-    ): ChangeListFacts =
-        ChangeListFacts.fromPullRequestFields(
-            user.login,
-            pr,
-            reviewRequested,
-            allLatestReviews(user.accessToken, pr),
-        )
-
+    /** All of [pullRequest]'s latest reviews, fetching the rest when GitHub sent only 100. */
     private suspend fun allLatestReviews(
-        token: String,
-        pr: GitHubPullRequestFields,
-    ): List<GitHubLatestReviewFields> =
-        pr.latestReviews
-            ?.let { list ->
-                allPages(
-                    list.nodes.orEmpty().mapNotNull { it?.gitHubLatestReviewFields },
-                    list.pageInfo.run { endCursor.takeIf { hasNextPage } },
-                ) { after ->
-                    val more =
-                        checkNotNull(
-                            query(token, GitHubMoreLatestReviewsQuery(pr.id, after))
-                                .node
-                                ?.onPullRequest
-                                ?.latestReviews,
-                        ) {
-                            "Pull request ${pr.number} has gone"
-                        }
-                    Page(
-                        more.nodes.orEmpty().mapNotNull { it?.gitHubLatestReviewFields },
-                        more.pageInfo.run { endCursor.takeIf { hasNextPage } },
-                    )
+        accessToken: String,
+        pullRequest: GitHubPullRequest,
+    ): List<GitHubLatestReview> {
+        val firstPage = pullRequest.latestReviews
+        val reviews =
+            firstPage?.nodes.orEmpty().mapNotNull { it?.gitHubLatestReview }.toMutableList()
+        var nextPageCursor = firstPage?.pageInfo?.run { endCursor.takeIf { hasNextPage } }
+        while (nextPageCursor != null) {
+            val nextPage =
+                checkNotNull(
+                    query(accessToken, GitHubMoreLatestReviewsQuery(pullRequest.id, nextPageCursor))
+                        .node
+                        ?.onPullRequest
+                        ?.latestReviews,
+                ) {
+                    "Pull request ${pullRequest.number} has gone"
                 }
-            }
-            .orEmpty()
-
-    /** One page of a GitHub list, and the cursor for the rest if there is more. */
-    private class Page<T>(val items: List<T>, val more: String?)
-
-    /** [items] plus the rest of the list, fetched page by page from cursor [more]. */
-    private suspend fun <T> allPages(
-        items: List<T>,
-        more: String?,
-        fetch: suspend (cursor: String) -> Page<T>,
-    ): List<T> {
-        val all = items.toMutableList()
-        var cursor = more
-        while (cursor != null) {
-            val page = fetch(cursor)
-            all += page.items
-            cursor = page.more
+            reviews += nextPage.nodes.orEmpty().mapNotNull { it?.gitHubLatestReview }
+            nextPageCursor = nextPage.pageInfo.run { endCursor.takeIf { hasNextPage } }
         }
-        return all
+        return reviews
     }
 
     private suspend fun <D : Query.Data> query(accessToken: String, query: Query<D>): D {
         val response =
             apollo.query(query).addHttpHeader("Authorization", "Bearer $accessToken").execute()
-        response.exception?.let { e ->
-            if (e is ApolloHttpException && e.statusCode == HttpStatusCode.Unauthorized.value)
+        response.exception?.let { exception ->
+            if (
+                exception is ApolloHttpException &&
+                    exception.statusCode == HttpStatusCode.Unauthorized.value
+            )
                 throw NotSignedIn("GitHub rejected the token")
-            throw e
+            throw exception
         }
         response.errors
             ?.takeIf { it.isNotEmpty() }
@@ -168,7 +144,8 @@ class GitHubApi(http: HttpClient) {
                 " sort:updated-desc",
         );
 
-        val next: Search?
+        /** The search to run when this one runs out, or null for the last. */
+        val nextSearch: Search?
             get() = entries.getOrNull(ordinal + 1)
     }
 
