@@ -19,15 +19,15 @@ describe('DiffRows', () => {
   })
 
   it('keeps the rows in the page bounded for a long file', () => {
-    render(<DiffRows hunks={[hunkOfLines(5000)]} />)
-    const rendered = document.querySelectorAll('tr[data-index]').length
+    render(<DiffRows hunks={[hunkOfLines(5000)]} threads={[]} />)
+    const rendered = document.querySelectorAll('tbody[data-index]').length
     expect(rendered).toBeGreaterThan(0)
     expect(rendered).toBeLessThan(200)
     expect(screen.getAllByText('line 1').length).toBeGreaterThan(0)
   })
 
   it('shows every row of a short file', () => {
-    render(<DiffRows hunks={[hunkOfLines(3)]} />)
-    expect(document.querySelectorAll('tr[data-index]')).toHaveLength(3)
+    render(<DiffRows hunks={[hunkOfLines(3)]} threads={[]} />)
+    expect(document.querySelectorAll('tbody[data-index]')).toHaveLength(3)
   })
 })
