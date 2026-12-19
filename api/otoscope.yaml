@@ -17,6 +17,7 @@ paths:
   /SaveDraft: { $ref: 'SaveDraft.yaml#/path' }
   /DeleteDraft: { $ref: 'DeleteDraft.yaml#/path' }
   /SendReview: { $ref: 'SendReview.yaml#/path' }
+  /WatchChanges: { $ref: 'WatchChanges.yaml#/path' }
 components:
   parameters:
     Owner:
@@ -70,6 +71,11 @@ components:
       required: [message]
       properties:
         message: { type: string }
+
+    # ---- WatchChanges messages ----
+    ChangeListUpdated: { $ref: 'WatchChanges.yaml#/schemas/ChangeListUpdated' }
+    ChangeListRemoved: { $ref: 'WatchChanges.yaml#/schemas/ChangeListRemoved' }
+    ReloadNeeded: { $ref: 'WatchChanges.yaml#/schemas/ReloadNeeded' }
 
     # ---- Shared types ----
     Person:

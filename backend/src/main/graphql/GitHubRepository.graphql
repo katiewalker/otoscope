@@ -1,0 +1,6 @@
+# The repo, or null if it doesn't exist or the token's owner can't see it.
+query GetGitHubRepository($owner: String!, $repo: String!) {
+  repository(owner: $owner, name: $repo) {
+    nameWithOwner
+  }
+}

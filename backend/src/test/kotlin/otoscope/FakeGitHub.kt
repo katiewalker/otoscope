@@ -50,6 +50,18 @@ class FakeGitHub {
     var pullRequestAnswer =
         """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository."}]}"""
 
+    /**
+     * What each request for review threads, or for more comments of one, answers, in order. Build
+     * them with [GitHubJson.reviewThreadPage] and [GitHubJson.reviewCommentPage].
+     */
+    val reviewThreadAnswers = ArrayDeque<String>()
+
+    /**
+     * What a request for a repo answers. By default, GitHub's answer for a repo the user can't see.
+     */
+    var repositoryAnswer =
+        """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository."}]}"""
+
     /** The GraphQL requests otoscope sent, as JSON. */
     val graphqlRequests = mutableListOf<String>()
 
@@ -91,6 +103,10 @@ class FakeGitHub {
                 val answer =
                     if ("SearchGitHubPullRequests" in request) searchPage
                     else if ("GetGitHubPullRequest" in request) pullRequestAnswer
+                    else if ("GetGitHubReviewThreads" in request) reviewThreadAnswers.removeFirst()
+                    else if ("GetGitHubLaterReviewComments" in request)
+                        reviewThreadAnswers.removeFirst()
+                    else if ("GetGitHubRepository" in request) repositoryAnswer
                     else
                         """{"data":{"viewer":{"databaseId":${user.id},"login":"${user.login}","name":"${user.name}","avatarUrl":"${user.avatarUrl}"}}}"""
                 respond(answer, headers = JSON)

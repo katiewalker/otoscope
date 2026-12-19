@@ -9,6 +9,7 @@ export function ChangeListRow({ cl }: { cl: ChangeListSummary }) {
     <Link
       to="/$owner/$repo/$changeListNumber"
       params={{ owner, repo, changeListNumber }}
+      search={cl.reason === 'BACK_FOR_ANOTHER_ROUND' ? { view: 'since-last-review' } : {}}
       className="cl-row"
     >
       <div className="cl-main">
