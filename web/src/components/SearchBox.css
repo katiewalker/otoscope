@@ -1,0 +1,23 @@
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.search-box input {
+  width: 280px;
+  max-width: 60vw;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+}
+@media (max-width: 640px) {
+  .search-box input {
+    width: 100%;
+  }
+}

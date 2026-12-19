@@ -1,3 +1,4 @@
+import './ListScreen.css'
 import { useState } from 'react'
 import { ChangeListRow } from '../components/ChangeListRow'
 import { Logo } from '../components/Logo'
