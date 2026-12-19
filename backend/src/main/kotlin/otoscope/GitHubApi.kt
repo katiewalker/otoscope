@@ -11,6 +11,7 @@ import java.time.Instant
 import otoscope.github.graphql.GetGitHubEarlierReviewsQuery
 import otoscope.github.graphql.GetGitHubLaterReviewCommentsQuery
 import otoscope.github.graphql.GetGitHubPullRequestQuery
+import otoscope.github.graphql.GetGitHubRepositoryQuery
 import otoscope.github.graphql.GetGitHubReviewThreadsQuery
 import otoscope.github.graphql.GetGitHubViewerQuery
 import otoscope.github.graphql.SearchGitHubPullRequestsQuery
@@ -154,6 +155,13 @@ class GitHubApi(http: HttpClient) {
         } while (threadsCursor != null)
         return reviewThreads
     }
+
+    /**
+     * The repo's `owner/name` as GitHub spells it, or null if it doesn't exist or the user can't
+     * see it.
+     */
+    suspend fun fetchRepositoryFullName(accessToken: String, owner: String, repo: String): String? =
+        query(accessToken, GetGitHubRepositoryQuery(owner, repo)).repository?.nameWithOwner
 
     /**
      * When [pullRequest]'s author last submitted a review, such as a reply to a thread, after the
