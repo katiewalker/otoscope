@@ -1,3 +1,4 @@
+import './ChangeListRow.css'
 import { Link } from '@tanstack/react-router'
 import type { ChangeListSummary } from '../api/client'
 import { activityText } from '../viewModels'

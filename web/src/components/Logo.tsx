@@ -1,3 +1,4 @@
+import './Logo.css'
 /** otoscope's mark, for the top bar and the sign-in page. */
 export function Logo() {
   return (
