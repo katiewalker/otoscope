@@ -181,8 +181,9 @@ class AppTest {
                     title = "Reviewed, nothing new",
                     author = sam,
                     openedAt = "2026-12-04T00:00:00Z",
-                    myReview = review(at = "2026-12-05T00:00:00Z", onCommit = "first-commit"),
-                ),
+                ) {
+                    myReview = review(at = "2026-12-05T00:00:00Z", onCommit = "first-commit")
+                },
             )
 
         var page: ListChangeListsResponse? = null
@@ -200,7 +201,7 @@ class AppTest {
         assertEquals("OTHERS:cursor-after-this-page", page?.resumeToken)
         assertEquals(true, page?.searchLimitReached)
         assertTrue(
-            github.graphqlRequests.any { """"after":"cursor-from-the-last-page"""" in it },
+            github.graphqlRequests.any { """"cursor":"cursor-from-the-last-page"""" in it },
             github.graphqlRequests.toString(),
         )
     }

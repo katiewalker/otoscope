@@ -132,18 +132,14 @@ class ChangeListFactsTest {
         authorCommentedAt: Instant? = null,
     ) =
         ChangeListFacts(
-            about =
-                ChangeListFacts.About(
-                    ref = ChangeListRef("acme", "widgets", 1),
-                    title = "Add a gear",
-                    author =
-                        Person(username = "sam-author", avatarUrl = "https://example.com/a.png"),
-                    openedAt = openedAt,
-                    updatedAt = updatedAt,
-                    additions = 10,
-                    deletions = 2,
-                    changedFiles = 3,
-                ),
+            ref = ChangeListRef("acme", "widgets", 1),
+            title = "Add a gear",
+            author = Person(username = "sam-author", avatarUrl = "https://example.com/a.png"),
+            openedAt = openedAt,
+            updatedAt = updatedAt,
+            additions = 10,
+            deletions = 2,
+            changedFiles = 3,
             userIsAuthor = userIsAuthor,
             lastReview =
                 reviewedAt?.let {
