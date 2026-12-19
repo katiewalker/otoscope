@@ -1,0 +1,29 @@
+.comment header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.comment .avatar {
+  border-radius: 50%;
+}
+.comment .author {
+  font-weight: 600;
+}
+.comment .draft-tag {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--lilac);
+  color: var(--indigo-dark);
+  font-size: 11px;
+}
+.comment-body {
+  font-size: 13px;
+  line-height: 20px;
+}
+.comment-body > :first-child {
+  margin-top: 2px;
+}
+.comment-body > :last-child {
+  margin-bottom: 0;
+}

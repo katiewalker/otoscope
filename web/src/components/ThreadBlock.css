@@ -1,0 +1,23 @@
+.thread-block {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+}
+.thread-block.active {
+  border-color: #e6c84d;
+  background: #fff9db;
+}
+.thread-block .comment {
+  padding: 8px 12px;
+}
+.thread-block .comment + .comment {
+  border-top: 1px solid var(--line-soft);
+}
+.thread-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}

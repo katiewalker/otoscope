@@ -66,7 +66,11 @@ function ReviewScreenBody() {
       {changeListDetails.data && <Description html={changeListDetails.data.descriptionHtml} />}
       {changeListDetails.data && <Timeline changeList={changeListDetails.data} search={search} />}
       {changeListDetails.data?.files && (
-        <FileList changeList={changeList} files={changeListDetails.data.files} />
+        <FileList
+          changeList={changeList}
+          files={changeListDetails.data.files}
+          threads={changeListDetails.data.threads ?? []}
+        />
       )}
     </div>
   )
