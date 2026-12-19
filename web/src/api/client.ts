@@ -5,6 +5,7 @@ export type ChangeListSummary = components['schemas']['ChangeListSummary']
 export type ChangeListRef = components['schemas']['ChangeListRef']
 export type Person = components['schemas']['Person']
 export type Activity = components['schemas']['Activity']
+export type Side = components['schemas']['Side']
 export type FileDiff = components['schemas']['FileDiff']
 export type GetChangeListResponse = components['schemas']['GetChangeListResponse']
 
