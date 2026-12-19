@@ -18,6 +18,8 @@ fragment GitHubPullRequest on PullRequest {
     nodes { submittedAt commit { oid } }
   }
   commits(last: 1) { nodes { commit { oid committedDate } } }
+  # Set while the viewer is asked to review the pull request.
+  viewerLatestReviewRequest { id }
   # Each person's latest review. Replying to a review thread submits a review, so the author's shows
   # when they last replied or commented.
   latestReviews(first: 100) {
@@ -40,32 +42,12 @@ query GitHubSearchPullRequests($query: String!, $login: String!, $cursor: String
   }
 }
 
-# One pull request, with its description and review requests. (The list finds whether the viewer
-# is asked to review a CL from which search found it, so only this query reads review requests.)
+# One pull request, with its description.
 query GitHubPullRequestByNumber($owner: String!, $repo: String!, $number: Int!, $login: String!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
       ...GitHubPullRequest
       bodyHTML
-      reviewRequests(first: 100) {
-        pageInfo { hasNextPage endCursor }
-        nodes { ...GitHubReviewRequest }
-      }
-    }
-  }
-}
-
-fragment GitHubReviewRequest on ReviewRequest {
-  requestedReviewer { __typename ... on User { login } }
-}
-
-query GitHubMoreReviewRequests($id: ID!, $cursor: String!) {
-  node(id: $id) {
-    ... on PullRequest {
-      reviewRequests(first: 100, after: $cursor) {
-        pageInfo { hasNextPage endCursor }
-        nodes { ...GitHubReviewRequest }
-      }
     }
   }
 }

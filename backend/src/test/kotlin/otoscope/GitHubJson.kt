@@ -10,7 +10,7 @@ object GitHubJson {
 
     /**
      * A pull request in acme/widgets with one commit ("first-commit") from before it was opened.
-     * Set anything else in [build]; by default no one has reviewed it.
+     * Set anything else in [build]; by default no one has reviewed it or asked the user to.
      *
      * ```
      * pullRequest(7, "Add a gear", sam, openedAt = "2026-12-01T00:00:00Z") {
@@ -38,6 +38,7 @@ object GitHubJson {
         var myReview: String? = null
         var updatedAt = openedAt
         var latestReviews = firstPage(moreCursor = null)
+        var reviewRequested = false
 
         fun toJson() =
             """
@@ -47,6 +48,7 @@ object GitHubJson {
              "author":{"__typename":"User","login":"${author.login}","avatarUrl":"${author.avatarUrl}","name":"${author.name}"},
              "myReviews":{"nodes":[${myReview.orEmpty()}]},
              "commits":{"nodes":[{"commit":{"oid":"first-commit","committedDate":"2026-11-30T00:00:00Z"}}]},
+             "viewerLatestReviewRequest":${if (reviewRequested) """{"id":"request"}""" else "null"},
              "latestReviews":$latestReviews}
             """
     }
@@ -61,7 +63,4 @@ object GitHubJson {
     /** [author]'s latest review, as the pull request's latestReviews lists it. */
     fun latestReview(author: String, at: String) =
         """{"__typename":"PullRequestReview","author":{"__typename":"User","login":"$author"},"submittedAt":"$at"}"""
-
-    fun requested(login: String) =
-        """{"__typename":"ReviewRequest","requestedReviewer":{"__typename":"User","login":"$login"}}"""
 }
