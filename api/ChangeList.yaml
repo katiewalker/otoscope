@@ -40,5 +40,5 @@ schemas:
       The latest thing the author did that puts the CL on the user's list.
       OPENED: the author opened the CL. PUSHED: the author pushed new commits.
       REPLIED: the author commented in a review, such as replying to a thread.
-      REVIEW_REQUESTED: the author asked the user to review again, with no new commits.
+      REVIEW_REQUESTED: the author asked the user to review again.
     enum: [OPENED, PUSHED, REPLIED, REVIEW_REQUESTED]
