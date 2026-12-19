@@ -50,6 +50,12 @@ class FakeGitHub {
     var pullRequestAnswer =
         """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository."}]}"""
 
+    /**
+     * What a request for a repo answers. By default, GitHub's answer for a repo the user can't see.
+     */
+    var repositoryAnswer =
+        """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository."}]}"""
+
     /** The GraphQL requests otoscope sent, as JSON. */
     val graphqlRequests = mutableListOf<String>()
 
@@ -91,6 +97,7 @@ class FakeGitHub {
                 val answer =
                     if ("SearchGitHubPullRequests" in request) searchPage
                     else if ("GetGitHubPullRequest" in request) pullRequestAnswer
+                    else if ("GetGitHubRepository" in request) repositoryAnswer
                     else
                         """{"data":{"viewer":{"databaseId":${user.id},"login":"${user.login}","name":"${user.name}","avatarUrl":"${user.avatarUrl}"}}}"""
                 respond(answer, headers = JSON)
