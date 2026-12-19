@@ -42,3 +42,33 @@ schemas:
       REPLIED: the author commented in a review, such as replying to a thread.
       REVIEW_REQUESTED: the author asked the user to review again, with no new commits.
     enum: [OPENED, PUSHED, REPLIED, REVIEW_REQUESTED]
+  Commit:
+    type: object
+    required: [id, kind, message, author, madeAt]
+    properties:
+      id: { type: string }
+      kind: { $ref: '#/schemas/CommitKind' }
+      message: { type: string, description: First line only }
+      author: { $ref: 'otoscope.yaml#/components/schemas/Person' }
+      madeAt: { type: string, format: date-time }
+  CommitKind:
+    type: string
+    description: |
+      COMMIT: a commit with one parent, a square on the timeline.
+      MERGE: a commit with two parents, usually master merged in, a circle on the timeline.
+    enum: [COMMIT, MERGE]
+  View:
+    type: object
+    description: Which two points of the CL's history to show. from and to are required for RANGE and left out otherwise.
+    required: [kind]
+    properties:
+      kind: { $ref: '#/schemas/ViewKind' }
+      from: { type: string, description: Commit ID }
+      to: { type: string, description: Commit ID }
+  ViewKind:
+    type: string
+    description: |
+      WHOLE_PR: from the base, where the branch last joined master, to the latest commit.
+      SINCE_LAST_REVIEW: from the commit of the user's latest submitted review, Quick approve included, to the latest commit.
+      RANGE: from one chosen commit to another.
+    enum: [WHOLE_PR, SINCE_LAST_REVIEW, RANGE]

@@ -1,0 +1,27 @@
+path:
+  get:
+    operationId: ListThreads
+    summary: Gets the threads and the user's drafts for a view, each placed where it belongs in that view.
+    parameters:
+      - { $ref: 'otoscope.yaml#/components/parameters/Owner' }
+      - { $ref: 'otoscope.yaml#/components/parameters/Repo' }
+      - { $ref: 'otoscope.yaml#/components/parameters/ChangeListNumber' }
+      - { $ref: 'otoscope.yaml#/components/parameters/RequiredView' }
+    responses:
+      '200':
+        description: OK
+        content:
+          application/json:
+            schema: { $ref: '#/schemas/ListThreadsResponse' }
+      '400': { $ref: 'otoscope.yaml#/components/responses/BadRequest' }
+      '401': { $ref: 'otoscope.yaml#/components/responses/Unauthorized' }
+      '404': { $ref: 'otoscope.yaml#/components/responses/NotFound' }
+
+schemas:
+  ListThreadsResponse:
+    type: object
+    required: [threads]
+    properties:
+      threads:
+        type: array
+        items: { $ref: 'Threads.yaml#/schemas/Thread' }

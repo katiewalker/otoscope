@@ -11,10 +11,37 @@ paths:
   /GetViewer: { $ref: 'GetViewer.yaml#/path' }
   /ListChangeLists: { $ref: 'ListChangeLists.yaml#/path' }
   /GetChangeList: { $ref: 'GetChangeList.yaml#/path' }
+  /GetDiff: { $ref: 'GetDiff.yaml#/path' }
+  /GetFileLines: { $ref: 'GetFileLines.yaml#/path' }
+  /ListThreads: { $ref: 'ListThreads.yaml#/path' }
 components:
+  parameters:
+    Owner:
+      { name: owner, in: query, required: true, description: "A ChangeListRef's owner", schema: { type: string } }
+    Repo:
+      { name: repo, in: query, required: true, description: "A ChangeListRef's repo", schema: { type: string } }
+    ChangeListNumber:
+      name: changeListNumber
+      in: query
+      required: true
+      description: "A ChangeListRef's changeListNumber"
+      schema: { type: integer, format: int32 }
+    RequiredView:
+      name: view
+      in: query
+      required: true
+      description: Which two points of the CL's history to show, as view[kind], view[from] and view[to].
+      style: deepObject
+      explode: true
+      schema: { $ref: 'ChangeList.yaml#/schemas/View' }
   responses:
     Unauthorized:
       description: Not signed in, or the session has ended.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadRequest:
+      description: A parameter is missing or isn't valid.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

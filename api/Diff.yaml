@@ -1,0 +1,38 @@
+schemas:
+  FileDiff:
+    type: object
+    required: [path, status, additions, deletions, lineCount, binary, hunks]
+    properties:
+      path: { type: string }
+      oldPath: { type: string, description: Set if the file was renamed }
+      status: { $ref: '#/schemas/FileStatus' }
+      additions: { type: integer, format: int32 }
+      deletions: { type: integer, format: int32 }
+      lineCount: { type: integer, format: int32, description: Lines in the file at the view's "to" commit, for the last gap }
+      binary: { type: boolean, description: Binary files have no hunks }
+      hunks:
+        type: array
+        items: { $ref: '#/schemas/Hunk' }
+  FileStatus:
+    type: string
+    enum: [ADDED, MODIFIED, DELETED, RENAMED]
+  Hunk:
+    type: object
+    required: [rows]
+    properties:
+      rows:
+        type: array
+        items: { $ref: '#/schemas/Row' }
+  Row:
+    type: object
+    required: [changed]
+    properties:
+      changed: { type: boolean }
+      old: { allOf: [{ $ref: '#/schemas/Line' }], description: Left out where the line only exists on the new side }
+      new: { allOf: [{ $ref: '#/schemas/Line' }], description: Left out where the line only exists on the old side }
+  Line:
+    type: object
+    required: [number, text]
+    properties:
+      number: { type: integer, format: int32, description: Counting from 1 }
+      text: { type: string }

@@ -1,0 +1,28 @@
+path:
+  get:
+    operationId: GetDiff
+    summary: Gets the side-by-side diff between two commits of a change list.
+    parameters:
+      - { $ref: 'otoscope.yaml#/components/parameters/Owner' }
+      - { $ref: 'otoscope.yaml#/components/parameters/Repo' }
+      - { $ref: 'otoscope.yaml#/components/parameters/ChangeListNumber' }
+      - { $ref: 'otoscope.yaml#/components/parameters/RequiredView' }
+    responses:
+      '200':
+        description: OK
+        content:
+          application/json:
+            schema: { $ref: '#/schemas/GetDiffResponse' }
+      '400': { $ref: 'otoscope.yaml#/components/responses/BadRequest' }
+      '401': { $ref: 'otoscope.yaml#/components/responses/Unauthorized' }
+      '404': { $ref: 'otoscope.yaml#/components/responses/NotFound' }
+
+schemas:
+  GetDiffResponse:
+    type: object
+    required: [files]
+    properties:
+      files:
+        type: array
+        description: In path order.
+        items: { $ref: 'Diff.yaml#/schemas/FileDiff' }
