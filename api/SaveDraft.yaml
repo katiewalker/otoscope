@@ -1,0 +1,54 @@
+path:
+  post:
+    operationId: SaveDraft
+    summary: Creates or edits one of the user's draft comments.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/schemas/SaveDraftRequest' }
+    responses:
+      '200':
+        description: OK
+        content:
+          application/json:
+            schema: { $ref: '#/schemas/SaveDraftResponse' }
+      '400': { $ref: 'otoscope.yaml#/components/responses/BadRequest' }
+      '401': { $ref: 'otoscope.yaml#/components/responses/Unauthorized' }
+      '404': { $ref: 'otoscope.yaml#/components/responses/NotFound' }
+
+schemas:
+  SaveDraftRequest:
+    type: object
+    description: |
+      Give commentId to edit a draft, threadId to reply to a thread, or newThread to start one.
+      Exactly one of the three.
+    required: [changeList, text, resolvesThread]
+    properties:
+      changeList: { $ref: 'ChangeList.yaml#/schemas/ChangeListRef' }
+      commentId: { type: string, description: The draft to edit }
+      threadId: { type: string, description: The thread to reply to }
+      newThread: { $ref: '#/schemas/NewThread' }
+      text: { type: string, description: Markdown }
+      resolvesThread: { type: boolean, description: 'Action required off, or Resolved on' }
+  NewThread:
+    type: object
+    required: [commit, path]
+    properties:
+      commit: { type: string, description: The commit ID on the side commented on }
+      path: { type: string }
+      side: { $ref: 'Threads.yaml#/schemas/Side' }
+      line: { type: integer, format: int32, description: Left out for a comment on the whole file }
+      columns:
+        type: array
+        description: The first and last column of the part of the line the comment is about.
+        minItems: 2
+        maxItems: 2
+        items: { type: integer, format: int32 }
+      selectedText: { type: string }
+  SaveDraftResponse:
+    type: object
+    required: [threadId, comment]
+    properties:
+      threadId: { type: string }
+      comment: { $ref: 'Threads.yaml#/schemas/Comment' }

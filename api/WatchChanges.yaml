@@ -1,0 +1,46 @@
+path:
+  get:
+    operationId: WatchChanges
+    summary: Keeps the list screen up to date, as a Server-Sent Events stream that stays open.
+    description: |
+      Each message is an event (https://html.spec.whatwg.org/multipage/server-sent-events.html)
+      whose name is the message's schema name and whose data is that schema as JSON. Every message
+      has an ID. A browser's EventSource reconnects by itself and sends the ID of the last message
+      it saw as Last-Event-ID; the backend then replays what was missed, or sends ReloadNeeded if
+      too much was.
+
+      A comment line goes out every 30 seconds so idle connections aren't closed along the way.
+    parameters:
+      - name: Last-Event-ID
+        in: header
+        required: false
+        description: The ID of the last message the browser saw, set by EventSource when it reconnects.
+        schema: { type: string }
+    responses:
+      '200':
+        description: The stream of messages.
+        content:
+          text/event-stream:
+            schema:
+              type: string
+              description: |
+                Messages named ChangeListUpdated, ChangeListRemoved or ReloadNeeded, with the data
+                given by the schema of that name in otoscope.yaml.
+      '401': { $ref: 'otoscope.yaml#/components/responses/Unauthorized' }
+
+schemas:
+  ChangeListUpdated:
+    description: The CL is on the user's list, or has changed there. Replaces its entry, or adds one.
+    type: object
+    required: [summary]
+    properties:
+      summary: { $ref: 'ChangeList.yaml#/schemas/ChangeListSummary' }
+  ChangeListRemoved:
+    description: The CL is closed, merged, or no longer waiting on the user.
+    type: object
+    required: [changeList]
+    properties:
+      changeList: { $ref: 'ChangeList.yaml#/schemas/ChangeListRef' }
+  ReloadNeeded:
+    description: Too much was missed while disconnected. Ask again for whatever is on screen.
+    type: object

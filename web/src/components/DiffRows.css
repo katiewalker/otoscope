@@ -6,7 +6,7 @@
   font-size: 12px;
   line-height: 18px;
 }
-.diff-rows tbody + tbody {
+.diff-rows .hunk-start td {
   border-top: 1px dashed var(--line);
 }
 .diff-rows td {
@@ -34,4 +34,16 @@
 }
 .diff-rows .empty {
   background: var(--paper-2);
+}
+.diff-rows .thread-cell {
+  padding: 6px 12px;
+  font-family: var(--sans);
+  white-space: normal;
+}
+.diff-rows .thread-cell.old {
+  border-right: 1px solid var(--line);
+}
+.diff-rows .thread-cell.empty {
+  background: var(--paper-2);
+  padding: 0;
 }

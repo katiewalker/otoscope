@@ -1,10 +1,13 @@
 import './ReviewScreen.css'
+import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { ApiError } from '../api/client'
 import { changeListQuery } from '../api/queries'
 import { FileList } from '../components/FileList'
 import { SignedIn } from '../components/SignedIn'
+import { Timeline } from '../components/Timeline'
+import { presetCommits, rangeRequest } from '../range'
 import { reviewRoute } from '../router'
 
 export function ReviewScreen() {
@@ -17,7 +20,16 @@ export function ReviewScreen() {
 
 function ReviewScreenBody() {
   const changeList = reviewRoute.useParams()
-  const changeListDetails = useQuery(changeListQuery(changeList))
+  const search = reviewRoute.useSearch()
+  const navigate = useNavigate()
+  const changeListDetails = useQuery(changeListQuery(changeList, rangeRequest(search)))
+  const preset = changeListDetails.data && presetCommits(search, changeListDetails.data)
+  const from = preset?.from
+  const to = preset?.to
+  useEffect(() => {
+    // Swap the preset for the commits it stands for, so new pushes don't move the view.
+    if (from && to) void navigate({ to: '.', search: { from, to }, replace: true })
+  }, [from, to, navigate])
   const { owner, repo, changeListNumber } = changeList
   return (
     <div className="screen">
@@ -52,8 +64,13 @@ function ReviewScreenBody() {
         </p>
       )}
       {changeListDetails.data && <Description html={changeListDetails.data.descriptionHtml} />}
+      {changeListDetails.data && <Timeline changeList={changeListDetails.data} search={search} />}
       {changeListDetails.data?.files && (
-        <FileList changeList={changeList} files={changeListDetails.data.files} />
+        <FileList
+          changeList={changeList}
+          files={changeListDetails.data.files}
+          threads={changeListDetails.data.threads ?? []}
+        />
       )}
     </div>
   )
