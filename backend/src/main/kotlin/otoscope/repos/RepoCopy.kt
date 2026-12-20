@@ -69,23 +69,34 @@ class RepoCopy(
         return FileDiff.parse(rawOutput, patchOutput)
     }
 
-    /** Lines [firstLine] to [lastLine] of the file, counting from 1; fewer if the file ends. */
+    /**
+     * Lines [firstLine] to [lastLine] of the file, counting from 1; fewer if the file ends. Null if
+     * the copy has no such commit, or the commit has no such file.
+     */
     suspend fun fileLines(
         commit: String,
         path: String,
         firstLine: Int,
         lastLine: Int,
-    ): List<String> = fileLines(commit, path).drop(firstLine - 1).take(lastLine - firstLine + 1)
+    ): List<String>? = fileLines(commit, path)?.drop(firstLine - 1)?.take(lastLine - firstLine + 1)
 
-    suspend fun lineCount(commit: String, path: String): Int = fileLines(commit, path).size
+    /** How many lines the file has, or null as for [fileLines]. */
+    suspend fun lineCount(commit: String, path: String): Int? = fileLines(commit, path)?.size
 
-    private suspend fun fileLines(
-        commit: String,
-        path: String,
-    ): List<String> =
-        read(listOf("show", "$commit:$path")).let { contents ->
-            if (contents.isEmpty()) emptyList() else contents.removeSuffix("\n").split('\n')
+    private suspend fun fileLines(commit: String, path: String): List<String>? {
+        // Listing only needs the commit's trees, which the copy has, so a failure means that the
+        // commit is missing, not that the network is down.
+        val listing = runCatching {
+            read(
+                listOf("--literal-pathspecs", "ls-tree", "--format=%(objecttype)", commit) +
+                    listOf("--", path),
+            )
         }
+        val objectType = listing.getOrNull() ?: return null
+        if (objectType.trim() != "blob") return null
+        val contents = read(listOf("show", "$commit:$path"))
+        return if (contents.isEmpty()) emptyList() else contents.removeSuffix("\n").split('\n')
+    }
 
     // Reading may download file contents that aren't in the copy yet, which needs the token.
     private suspend fun read(args: List<String>): String =

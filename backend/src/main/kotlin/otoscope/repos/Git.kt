@@ -18,8 +18,8 @@ class Git(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /**
-     * Throws if git exits with an error. [environment] is added to otoscope's own and the base
-     * environment.
+     * Throws [GitFailedException] if git exits with an error. [environment] is added to otoscope's
+     * own and the base environment.
      */
     suspend fun run(args: List<String>, environment: Map<String, String> = emptyMap()): String =
         withContext(dispatcher) {
@@ -34,8 +34,10 @@ class Git(
                 val output = process.inputStream.readBytes().decodeToString()
                 val exitCode = process.waitFor()
                 val errorMessage = errorOutput.await()
-                check(exitCode == 0) {
-                    "git ${args.joinToString(" ")} exited with $exitCode: $errorMessage"
+                if (exitCode != 0) {
+                    throw GitFailedException(
+                        "git ${args.joinToString(" ")} exited with $exitCode: $errorMessage",
+                    )
                 }
                 output
             } finally {
@@ -43,3 +45,6 @@ class Git(
             }
         }
 }
+
+/** Git exited with an error. */
+class GitFailedException(message: String) : IllegalStateException(message)

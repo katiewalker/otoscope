@@ -3,6 +3,7 @@ package otoscope.repos
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
 
 class RepoCopyReadTest {
@@ -87,6 +88,20 @@ class RepoCopyReadTest {
             assertEquals(listOf("TWO", "three"), lines)
             assertEquals(3, lineCount)
             assertEquals(1, lineCountWithoutFinalNewline)
+        }
+
+    @Test
+    fun `Read no lines for a file or commit the copy doesn't have`() =
+        runBlocking<Unit> {
+            val copy = fetchedCopy()
+
+            val missingFile = copy.fileLines(commitA, "b.txt", firstLine = 1, lastLine = 1)
+            val directory = copy.fileLines(commitE, "", firstLine = 1, lastLine = 1)
+            val missingCommit = copy.fileLines("0".repeat(40), "a.txt", firstLine = 1, lastLine = 1)
+
+            assertNull(missingFile)
+            assertNull(directory)
+            assertNull(missingCommit)
         }
 
     private fun textOf(vararg lines: String) = lines.joinToString(separator = "\n", postfix = "\n")
