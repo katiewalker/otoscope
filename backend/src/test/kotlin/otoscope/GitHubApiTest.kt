@@ -76,6 +76,28 @@ class GitHubApiTest {
         }
 
     @Test
+    fun `Return the branch the CL is to be merged into`() =
+        runBlocking<Unit> {
+            answers += """{"data":{"repository":{"pullRequest":{"baseRefName":"release/2"}}}}"""
+
+            val baseBranch = github.fetchBaseBranch("ghu_rin", ChangeListId("acme", "widgets", 7))
+
+            assertEquals("Bearer ghu_rin", authorization)
+            assertEquals("release/2", baseBranch)
+        }
+
+    @Test
+    fun `Return no base branch for a CL GitHub hides from the user`() =
+        runBlocking<Unit> {
+            answers +=
+                """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository."}]}"""
+
+            val baseBranch = github.fetchBaseBranch("ghu_rin", ChangeListId("acme", "private", 7))
+
+            assertNull(baseBranch)
+        }
+
+    @Test
     fun `Throw NotSignedIn when GitHub rejects the token`() {
         status = HttpStatusCode.Unauthorized
         answers += """{"message":"Bad credentials"}"""

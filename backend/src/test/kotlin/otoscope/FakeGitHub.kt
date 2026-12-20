@@ -62,6 +62,12 @@ class FakeGitHub {
     var repositoryAnswer =
         """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository."}]}"""
 
+    /**
+     * What a request for a pull request's base branch answers. By default, GitHub's answer for a
+     * repo that doesn't exist or that the user can't see.
+     */
+    var baseBranchAnswer = repositoryAnswer
+
     /** The GraphQL requests otoscope sent, as JSON. */
     val graphqlRequests = mutableListOf<String>()
 
@@ -101,7 +107,8 @@ class FakeGitHub {
                 val request = req.body.toByteArray().decodeToString()
                 graphqlRequests += request
                 val answer =
-                    if ("SearchGitHubPullRequests" in request) searchPage
+                    if ("GetGitHubBaseBranch" in request) baseBranchAnswer
+                    else if ("SearchGitHubPullRequests" in request) searchPage
                     else if ("GetGitHubPullRequest" in request) pullRequestAnswer
                     else if ("GetGitHubReviewThreads" in request) reviewThreadAnswers.removeFirst()
                     else if ("GetGitHubLaterReviewComments" in request)

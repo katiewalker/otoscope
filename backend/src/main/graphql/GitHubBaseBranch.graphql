@@ -1,0 +1,7 @@
+# The branch the pull request is to be merged into, or null if the pull request doesn't exist or
+# the token's owner can't see it.
+query GetGitHubBaseBranch($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) { baseRefName }
+  }
+}

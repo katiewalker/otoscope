@@ -8,6 +8,7 @@ import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
 import io.ktor.http.HttpStatusCode
 import java.time.Instant
+import otoscope.github.graphql.GetGitHubBaseBranchQuery
 import otoscope.github.graphql.GetGitHubEarlierReviewsQuery
 import otoscope.github.graphql.GetGitHubLaterReviewCommentsQuery
 import otoscope.github.graphql.GetGitHubPullRequestQuery
@@ -155,6 +156,16 @@ class GitHubApi(http: HttpClient) {
         } while (threadsCursor != null)
         return reviewThreads
     }
+
+    /**
+     * The branch the CL is to be merged into, or null if the CL doesn't exist or the user can't see
+     * it.
+     */
+    suspend fun fetchBaseBranch(accessToken: String, id: ChangeListId): String? =
+        query(accessToken, GetGitHubBaseBranchQuery(id.owner, id.repo, id.number))
+            .repository
+            ?.pullRequest
+            ?.baseRefName
 
     /**
      * The repo's `owner/name` as GitHub spells it, or null if it doesn't exist or the user can't
