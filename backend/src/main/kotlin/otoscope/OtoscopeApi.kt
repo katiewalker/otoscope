@@ -1,6 +1,7 @@
 package otoscope
 
 import io.ktor.http.Parameters
+import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.NotFoundException
 import io.ktor.server.util.getOrFail
 import io.ktor.sse.ServerSentEvent
@@ -10,8 +11,11 @@ import kotlinx.serialization.json.Json
 import otoscope.api.model.ChangeListRemoved
 import otoscope.api.model.ChangeListUpdated
 import otoscope.api.model.GetChangeListResponse
+import otoscope.api.model.GetFileLinesResponse
 import otoscope.api.model.GetViewerResponse
+import otoscope.api.model.Line
 import otoscope.api.model.ListChangeListsResponse
+import otoscope.repos.RepoCopies
 import otoscope.types.ChangeListId
 import otoscope.webhooks.ChangeBus
 import otoscope.webhooks.ChangeKind
@@ -31,6 +35,7 @@ class OtoscopeApi(
     private val github: GitHubApi,
     private val auth: GitHubAuth,
     private val bus: ChangeBus,
+    private val copies: RepoCopies,
 ) {
     private val json = Json { explicitNulls = false }
 
@@ -59,6 +64,27 @@ class OtoscopeApi(
         return GetChangeListResponse(
             summary = details.facts.toSummary(),
             descriptionHtml = details.descriptionHtml,
+        )
+    }
+
+    suspend fun getFileLines(user: UserTokens, parameters: Parameters): GetFileLinesResponse {
+        val owner = parameters.getOrFail("owner")
+        val repo = parameters.getOrFail("repo")
+        val commit = parameters.getOrFail("commit")
+        val path = parameters.getOrFail("path")
+        val firstLine = parameters.getOrFail<Int>("firstLine")
+        val lastLine = parameters.getOrFail<Int>("lastLine")
+        if (!COMMIT_ID.matches(commit) || firstLine < 1 || lastLine < firstLine) {
+            throw BadRequestException(
+                "Need a full commit ID and a line range from 1: $commit, $firstLine to $lastLine",
+            )
+        }
+        val copy = copies.fetchCopy(user.accessToken, owner, repo)
+        val lines =
+            copy?.fileLines(commit, path, firstLine, lastLine)
+                ?: throw NotFoundException("No $path at $commit in $owner/$repo")
+        return GetFileLinesResponse(
+            lines.mapIndexed { index, text -> Line(firstLine + index, text) },
         )
     }
 
@@ -102,5 +128,9 @@ class OtoscopeApi(
                 }
             }
         }
+    }
+
+    private companion object {
+        val COMMIT_ID = Regex("[0-9a-f]{40}")
     }
 }
