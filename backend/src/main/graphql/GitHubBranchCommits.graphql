@@ -1,0 +1,27 @@
+# The commits GitHub lists for a pull request, oldest first, a page at a time, with where it
+# started and the commit the viewer's latest review was on. $login is the viewer's login.
+# https://docs.github.com/en/graphql/reference/objects#pullrequest
+query GetGitHubBranchCommits($owner: String!, $repo: String!, $number: Int!, $login: String!, $cursor: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      baseRefName
+      baseRef { target { oid } }
+      headRefOid
+      userReviews: reviews(last: 1, author: $login, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
+        nodes { commit { oid } }
+      }
+      commits(first: 100, after: $cursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          commit {
+            oid
+            messageHeadline
+            committedDate
+            parents(first: 2) { totalCount }
+            author { name avatarUrl user { login } }
+          }
+        }
+      }
+    }
+  }
+}

@@ -12,6 +12,8 @@ import otoscope.api.model.ChangeListUpdated
 import otoscope.api.model.GetChangeListResponse
 import otoscope.api.model.GetViewerResponse
 import otoscope.api.model.ListChangeListsResponse
+import otoscope.repos.RepoCopies
+import otoscope.types.ChangeListBranch
 import otoscope.types.ChangeListId
 import otoscope.webhooks.ChangeBus
 import otoscope.webhooks.ChangeKind
@@ -29,6 +31,7 @@ import otoscope.webhooks.WatchEvent
  */
 class OtoscopeApi(
     private val github: GitHubApi,
+    private val copies: RepoCopies,
     private val auth: GitHubAuth,
     private val bus: ChangeBus,
 ) {
@@ -56,10 +59,38 @@ class OtoscopeApi(
         val details =
             github.fetchChangeList(user, id)
                 ?: throw NotFoundException("No CL ${id.owner}/${id.repo}#${id.number}")
+        val branch =
+            github.fetchChangeListBranch(user, id)
+                ?: throw NotFoundException("No CL ${id.owner}/${id.repo}#${id.number}")
         return GetChangeListResponse(
             summary = details.facts.toSummary(),
             descriptionHtml = details.descriptionHtml,
+            base = fetchBase(user, id, branch),
+            commits = branch.commits.map { it.toCommit() },
+            lastReviewed = branch.lastReviewedCommit,
         )
+    }
+
+    /** The commit where the CL's branch last joined its base branch. */
+    private suspend fun fetchBase(
+        user: UserTokens,
+        id: ChangeListId,
+        branch: ChangeListBranch,
+    ): String {
+        val copy =
+            copies.fetchCopy(user.accessToken, id.owner, id.repo)
+                ?: throw NotFoundException("No repo ${id.owner}/${id.repo}")
+        // The copy can fall behind if a webhook was lost, so GitHub's commits are the truth.
+        if (
+            !copy.hasPullRequest(
+                id.number,
+                branch.baseBranchName,
+                branch.headCommit,
+                branch.baseBranchTip,
+            )
+        )
+            copy.fetchPullRequest(id.number, branch.baseBranchName)
+        return copy.mergeBase(branch.headCommit, branch.baseBranchTip)
     }
 
     /**

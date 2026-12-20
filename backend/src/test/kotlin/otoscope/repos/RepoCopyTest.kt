@@ -69,6 +69,34 @@ class RepoCopyTest {
             assertEquals(pushedCommit, revision(copyDirectory, "refs/pull/7/head"))
         }
 
+    @Test
+    fun `Say the copy has a pull request only once it has the pull request's newest commit and the base branch's tip`() =
+        runBlocking<Unit> {
+            val remote = LocalRepository(createTempDirectory())
+            val baseTip = remote.commit("Add readme", mapOf("README.md" to "hello\n"))
+            val firstCommit = remote.branchCommit("feature", "Add feature", mapOf("a.txt" to "a\n"))
+            remote.git("update-ref", "refs/pull/7/head", firstCommit)
+            val copy =
+                RepoCopy(
+                    createTempDirectory().resolve("acme/widgets.git"),
+                    remote.url,
+                    accessToken = "token_for_test",
+                )
+            val beforeFirstFetch = copy.hasPullRequest(7, "main", firstCommit, baseTip)
+            copy.fetchPullRequest(number = 7, baseBranch = "main")
+            val pushedCommit = remote.commit("Fix typo", mapOf("a.txt" to "b\n"))
+            remote.git("update-ref", "refs/pull/7/head", pushedCommit)
+
+            val afterFirstFetch = copy.hasPullRequest(7, "main", firstCommit, baseTip)
+            val afterPush = copy.hasPullRequest(7, "main", pushedCommit, baseTip)
+            val baseMoved = copy.hasPullRequest(7, "main", firstCommit, "newer_tip_of_main")
+
+            assertEquals(
+                listOf(false, true, false, false),
+                listOf(beforeFirstFetch, afterFirstFetch, afterPush, baseMoved),
+            )
+        }
+
     private suspend fun revision(copyDirectory: Path, name: String) =
         Git().run(listOf("--git-dir=$copyDirectory", "rev-parse", name)).trim()
 }

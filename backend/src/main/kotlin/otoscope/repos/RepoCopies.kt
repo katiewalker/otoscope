@@ -20,7 +20,7 @@ class RepoCopies(
     private val directory: Path,
     private val github: GitHubApi,
     private val git: Git = Git(),
-    private val remoteUrl: (String) -> String = { "https://github.com/$it.git" },
+    private val remoteUrl: (String) -> String = GITHUB_REMOTE,
 ) {
     private val fetchLocks = ConcurrentHashMap<String, Mutex>()
 
@@ -41,7 +41,10 @@ class RepoCopies(
         )
     }
 
-    private companion object {
-        val NAME = Regex("""[\w-][\w.-]*/[\w-][\w.-]*""")
+    companion object {
+        /** Where GitHub keeps a repo, given its `owner/name`. */
+        val GITHUB_REMOTE: (String) -> String = { "https://github.com/$it.git" }
+
+        private val NAME = Regex("""[\w-][\w.-]*/[\w-][\w.-]*""")
     }
 }

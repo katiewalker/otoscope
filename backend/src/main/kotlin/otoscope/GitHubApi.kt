@@ -8,6 +8,7 @@ import com.apollographql.ktor.http.KtorHttpEngine
 import io.ktor.client.HttpClient
 import io.ktor.http.HttpStatusCode
 import java.time.Instant
+import otoscope.github.graphql.GetGitHubBranchCommitsQuery
 import otoscope.github.graphql.GetGitHubEarlierReviewsQuery
 import otoscope.github.graphql.GetGitHubLaterReviewCommentsQuery
 import otoscope.github.graphql.GetGitHubPullRequestQuery
@@ -18,6 +19,8 @@ import otoscope.github.graphql.SearchGitHubPullRequestsQuery
 import otoscope.github.graphql.fragment.GitHubPullRequest
 import otoscope.github.graphql.fragment.GitHubReviewPage
 import otoscope.threads.ReviewThread
+import otoscope.types.ChangeListBranch
+import otoscope.types.ChangeListCommit
 import otoscope.types.ChangeListDetails
 import otoscope.types.ChangeListFacts
 import otoscope.types.ChangeListId
@@ -104,6 +107,64 @@ class GitHubApi(http: HttpClient) {
         return ChangeListDetails(
             ChangeListFacts.fromPullRequest(user.login, pullRequest, authorCommentedAt),
             pullRequestAndBody.bodyHTML,
+        )
+    }
+
+    /**
+     * The CL's commits, oldest first, and where its branch started. Null if the CL doesn't exist or
+     * the user can't see it.
+     */
+    suspend fun fetchChangeListBranch(user: UserTokens, id: ChangeListId): ChangeListBranch? {
+        val commits = mutableListOf<ChangeListCommit>()
+        var firstPage: GetGitHubBranchCommitsQuery.PullRequest? = null
+        var commitsCursor: String? = null
+        do {
+            val pullRequest =
+                query(
+                        user.accessToken,
+                        GetGitHubBranchCommitsQuery(
+                            id.owner,
+                            id.repo,
+                            id.number,
+                            user.login,
+                            Optional.presentIfNotNull(commitsCursor),
+                        ),
+                    )
+                    .repository
+                    ?.pullRequest ?: return null
+            firstPage = firstPage ?: pullRequest
+            for (node in pullRequest.commits.nodes.orEmpty().filterNotNull()) {
+                val commit = node.commit
+                val author =
+                    checkNotNull(commit.author) { "GitHub didn't send ${commit.oid}'s author" }
+                commits +=
+                    ChangeListCommit(
+                        id = commit.oid.toString(),
+                        isMerge = commit.parents.totalCount > 1,
+                        headline = commit.messageHeadline,
+                        author =
+                            GitHubUser(
+                                // A commit's author may have no GitHub account.
+                                login = author.user?.login ?: author.name.orEmpty(),
+                                name = author.name,
+                                avatarUrl = author.avatarUrl.toString(),
+                            ),
+                        madeAt = Instant.parse(commit.committedDate.toString()),
+                    )
+            }
+            val pageInfo = pullRequest.commits.pageInfo
+            commitsCursor = pageInfo.endCursor.takeIf { pageInfo.hasNextPage }
+        } while (commitsCursor != null)
+        val branch = checkNotNull(firstPage)
+        return ChangeListBranch(
+            baseBranchName = branch.baseRefName,
+            baseBranchTip =
+                checkNotNull(branch.baseRef?.target) { "${branch.baseRefName} has gone" }
+                    .oid
+                    .toString(),
+            headCommit = branch.headRefOid.toString(),
+            commits = commits,
+            lastReviewedCommit = branch.userReviews?.nodes?.lastOrNull()?.commit?.oid?.toString(),
         )
     }
 
