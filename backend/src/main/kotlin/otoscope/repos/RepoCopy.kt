@@ -53,6 +53,35 @@ class RepoCopy(
         }
     }
 
+    /**
+     * Whether the copy already has the pull request's [headCommit] and the base branch's
+     * [baseBranchTip], so a fetch has nothing to add. The copy has every commit before a commit it
+     * has, because a fetch brings all of them.
+     */
+    suspend fun hasPullRequest(
+        number: Int,
+        baseBranch: String,
+        headCommit: String,
+        baseBranchTip: String,
+    ): Boolean {
+        if (Files.notExists(directory)) return false
+        val pullRequestRef = "refs/pull/$number/head"
+        val baseBranchRef = "refs/heads/$baseBranch"
+        val commits =
+            read(
+                    listOf(
+                        "for-each-ref",
+                        "--format=%(refname) %(objectname)",
+                        pullRequestRef,
+                        baseBranchRef,
+                    ),
+                )
+                .lines()
+                .filter { it.isNotBlank() }
+                .associate { it.substringBefore(' ') to it.substringAfter(' ') }
+        return commits[pullRequestRef] == headCommit && commits[baseBranchRef] == baseBranchTip
+    }
+
     /** The commit where [first] and [second] last had the same ancestor. */
     suspend fun mergeBase(first: String, second: String): String =
         read(listOf("merge-base", first, second)).trim()

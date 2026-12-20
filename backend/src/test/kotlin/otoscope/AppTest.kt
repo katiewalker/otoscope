@@ -29,11 +29,16 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import otoscope.GitHubJson.branchCommit
+import otoscope.GitHubJson.branchPage
 import otoscope.GitHubJson.pullRequest
 import otoscope.GitHubJson.repositoryPullRequest
 import otoscope.GitHubJson.review
 import otoscope.GitHubJson.searchPage
+import otoscope.api.model.CommitKind
+import otoscope.api.model.GetChangeListResponse
 import otoscope.api.model.ListChangeListsResponse
+import otoscope.repos.LocalRepository
 import otoscope.types.ChangeListId
 import otoscope.types.GitHubUser
 import otoscope.webhooks.ChangeBus
@@ -252,6 +257,74 @@ class AppTest {
 
             assertEquals(HttpStatusCode.NotFound, status)
         }
+
+    @Test
+    fun `Answer GetChangeList with the commits GitHub lists and the base where the branch last joined main`() {
+        val sam = GitHubUser("sam-author", "Sam Ortega", "https://avatars.example/sam.png")
+        val remote = LocalRepository(Files.createTempDirectory("remote"))
+        remote.commit("Add readme", mapOf("README.md" to "hello\n"))
+        remote.git("checkout", "--quiet", "-b", "feature")
+        val firstCommit = remote.commit("Add a gear", mapOf("gear.txt" to "gear\n"))
+        remote.branchCommit("main", "Change main", mapOf("README.md" to "hello again\n"))
+        val baseTip = remote.git("rev-parse", "main").trim()
+        val mergeCommit = remote.merge("feature", "main")
+        remote.git("update-ref", "refs/pull/7/head", mergeCommit)
+        github.repositoryAnswer = """{"data":{"repository":{"nameWithOwner":"acme/widgets"}}}"""
+        github.pullRequestAnswer =
+            repositoryPullRequest(
+                pullRequest(7, "Add a gear", sam, openedAt = "2026-12-01T00:00:00Z") {
+                    reviewRequested = true
+                    bodyHtml = "<p>Adds a gear.</p>"
+                },
+            )
+        github.branchAnswers +=
+            branchPage(
+                baseBranchName = "main",
+                baseBranchTip = baseTip,
+                headCommit = mergeCommit,
+                lastReviewedCommit = firstCommit,
+                hasNextPage = false,
+                endCursor = null,
+                branchCommit(firstCommit, "Add a gear", "2026-12-01T01:00:00Z", sam),
+                branchCommit(
+                    mergeCommit,
+                    "Merge main",
+                    "2026-12-02T01:00:00Z",
+                    sam,
+                    parentCount = 2,
+                ),
+            )
+
+        var response: GetChangeListResponse? = null
+        testApplication {
+            application {
+                otoscope(
+                    config(Files.createTempDirectory("otoscope")),
+                    github.http,
+                    repoRemote = { remote.url },
+                )
+            }
+            val cookie = signIn()
+            val body =
+                client
+                    .get("/api/GetChangeList?owner=acme&repo=widgets&changeListNumber=7") {
+                        header(HttpHeaders.Cookie, cookie)
+                    }
+                    .bodyAsText()
+            response = Json { ignoreUnknownKeys = true }.decodeFromString(body)
+        }
+
+        assertEquals(baseTip, response?.base)
+        assertEquals(
+            listOf(firstCommit to CommitKind.COMMIT, mergeCommit to CommitKind.MERGE),
+            response?.commits?.map { it.id to it.kind },
+        )
+        assertEquals(
+            listOf("2026-12-01T01:00:00Z", "2026-12-02T01:00:00Z"),
+            response?.commits?.map { it.madeAt },
+        )
+        assertEquals(firstCommit, response?.lastReviewed)
+    }
 
     @Test
     fun `Refuse a webhook delivery that isn't signed with the webhook secret`() = testApplication {

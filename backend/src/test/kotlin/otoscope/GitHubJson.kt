@@ -71,6 +71,34 @@ object GitHubJson {
     fun reviewBy(author: String, at: String) =
         """{"__typename":"PullRequestReview","author":{"__typename":"User","login":"$author"},"submittedAt":"$at"}"""
 
+    /**
+     * GetGitHubBranchCommits' answer: a page of the pull request's commits, with where its branch
+     * started. [lastReviewedCommit] is the commit of the user's latest review, if they have one.
+     */
+    fun branchPage(
+        baseBranchName: String,
+        baseBranchTip: String,
+        headCommit: String,
+        lastReviewedCommit: String?,
+        hasNextPage: Boolean,
+        endCursor: String?,
+        vararg commits: String,
+    ) =
+        """{"data":{"repository":{"pullRequest":{"baseRefName":"$baseBranchName","baseRef":{"target":{"oid":"$baseBranchTip"}},"headRefOid":"$headCommit","userReviews":{"nodes":[${lastReviewedCommit?.let { """{"commit":{"oid":"$it"}}""" }.orEmpty()}]},"commits":{"pageInfo":{"hasNextPage":$hasNextPage,"endCursor":${endCursor?.let { "\"$it\"" }}},"nodes":[${commits.joinToString()}]}}}}}"""
+
+    /**
+     * A commit of a pull request, with [parentCount] parents, by [author] if they have an account.
+     */
+    fun branchCommit(
+        id: String,
+        headline: String,
+        madeAt: String,
+        author: GitHubUser?,
+        authorName: String = "Sam Ortega",
+        parentCount: Int = 1,
+    ) =
+        """{"commit":{"oid":"$id","messageHeadline":${jsonString(headline)},"committedDate":"$madeAt","parents":{"totalCount":$parentCount},"author":{"name":"$authorName","avatarUrl":"https://avatars.example/${author?.login ?: "unlinked"}.png","user":${author?.let { """{"login":"${it.login}"}""" }}}}}"""
+
     /** GetGitHubReviewThreads' answer: a page of the pull request's threads. */
     fun reviewThreadPage(hasNextPage: Boolean, endCursor: String?, vararg threads: String) =
         """{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":$hasNextPage,"endCursor":${endCursor?.let { "\"$it\"" }}},"nodes":[${threads.joinToString()}]}}}}}"""

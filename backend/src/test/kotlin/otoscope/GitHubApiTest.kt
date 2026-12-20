@@ -7,6 +7,7 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -14,6 +15,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import otoscope.GitHubJson.branchCommit
+import otoscope.GitHubJson.branchPage
 import otoscope.GitHubJson.pullRequest
 import otoscope.GitHubJson.repositoryPullRequest
 import otoscope.GitHubJson.review
@@ -25,6 +28,8 @@ import otoscope.api.model.ActivityKind
 import otoscope.api.model.ChangeListRef
 import otoscope.api.model.ChangeListSummary
 import otoscope.api.model.ReasonForShowing
+import otoscope.types.ChangeListBranch
+import otoscope.types.ChangeListCommit
 import otoscope.types.ChangeListId
 import otoscope.types.GitHubUser
 
@@ -157,6 +162,137 @@ class GitHubApiTest {
             assertEquals(ChangeListId("acme", "widgets", 7), details?.facts?.id)
             assertEquals("Add a gear", details?.facts?.title)
             assertEquals(sam, details?.facts?.author)
+        }
+
+    @Test
+    fun `List the CL's commits oldest first, with merges marked and each commit's own time`() =
+        runBlocking<Unit> {
+            answers +=
+                branchPage(
+                    baseBranchName = "main",
+                    baseBranchTip = "tip_of_main",
+                    headCommit = "merge_of_main",
+                    lastReviewedCommit = null,
+                    hasNextPage = false,
+                    endCursor = null,
+                    branchCommit("first_commit", "Add a gear", "2026-12-01T01:00:00Z", sam),
+                    branchCommit(
+                        "merge_of_main",
+                        "Merge main",
+                        "2026-12-02T01:00:00Z",
+                        sam,
+                        parentCount = 2,
+                    ),
+                )
+
+            val branch = github.fetchChangeListBranch(rin, ChangeListId("acme", "widgets", 7))
+
+            assertEquals(
+                ChangeListBranch(
+                    baseBranchName = "main",
+                    baseBranchTip = "tip_of_main",
+                    headCommit = "merge_of_main",
+                    commits =
+                        listOf(
+                            ChangeListCommit(
+                                "first_commit",
+                                isMerge = false,
+                                headline = "Add a gear",
+                                author =
+                                    GitHubUser(
+                                        "sam-author",
+                                        "Sam Ortega",
+                                        "https://avatars.example/sam-author.png",
+                                    ),
+                                madeAt = Instant.parse("2026-12-01T01:00:00Z"),
+                            ),
+                            ChangeListCommit(
+                                "merge_of_main",
+                                isMerge = true,
+                                headline = "Merge main",
+                                author =
+                                    GitHubUser(
+                                        "sam-author",
+                                        "Sam Ortega",
+                                        "https://avatars.example/sam-author.png",
+                                    ),
+                                madeAt = Instant.parse("2026-12-02T01:00:00Z"),
+                            ),
+                        ),
+                    lastReviewedCommit = null,
+                ),
+                branch,
+            )
+        }
+
+    @Test
+    fun `Take the commit of the user's latest review, and read commits on until the last page`() =
+        runBlocking<Unit> {
+            answers +=
+                branchPage(
+                    "main",
+                    "tip",
+                    "second_commit",
+                    "first_commit",
+                    true,
+                    "after_first",
+                    branchCommit("first_commit", "One", "2026-12-01T00:00:00Z", sam),
+                )
+            answers +=
+                branchPage(
+                    "main",
+                    "tip",
+                    "second_commit",
+                    "first_commit",
+                    false,
+                    "after_second",
+                    branchCommit("second_commit", "Two", "2026-12-02T00:00:00Z", sam),
+                )
+
+            val branch = github.fetchChangeListBranch(rin, ChangeListId("acme", "widgets", 7))
+
+            assertEquals(listOf("first_commit", "second_commit"), branch?.commits?.map { it.id })
+            assertEquals("first_commit", branch?.lastReviewedCommit)
+            assertTrue(""""cursor":"after_first"""" in requests[1], requests[1])
+        }
+
+    @Test
+    fun `Show a commit whose author has no GitHub account by the name in the commit`() =
+        runBlocking<Unit> {
+            answers +=
+                branchPage(
+                    "main",
+                    "tip",
+                    "unlinked_commit",
+                    null,
+                    false,
+                    null,
+                    branchCommit(
+                        "unlinked_commit",
+                        "Fix",
+                        "2026-12-01T00:00:00Z",
+                        author = null,
+                        authorName = "Pat Unlinked",
+                    ),
+                )
+
+            val branch = github.fetchChangeListBranch(rin, ChangeListId("acme", "widgets", 7))
+
+            assertEquals(
+                GitHubUser("Pat Unlinked", "Pat Unlinked", "https://avatars.example/unlinked.png"),
+                branch?.commits?.single()?.author,
+            )
+        }
+
+    @Test
+    fun `Return no commits when GitHub can't find the CL or the user can't see it`() =
+        runBlocking<Unit> {
+            answers +=
+                """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository with the name 'acme/secret'."}]}"""
+
+            val branch = github.fetchChangeListBranch(rin, ChangeListId("acme", "secret", 7))
+
+            assertNull(branch)
         }
 
     @Test

@@ -51,6 +51,12 @@ class FakeGitHub {
         """{"data":{"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],"message":"Could not resolve to a Repository."}]}"""
 
     /**
+     * What each request for a CL's commits answers, in order. Build them with
+     * [GitHubJson.branchPage].
+     */
+    val branchAnswers = ArrayDeque<String>()
+
+    /**
      * What each request for review threads, or for more comments of one, answers, in order. Build
      * them with [GitHubJson.reviewThreadPage] and [GitHubJson.reviewCommentPage].
      */
@@ -102,6 +108,7 @@ class FakeGitHub {
                 graphqlRequests += request
                 val answer =
                     if ("SearchGitHubPullRequests" in request) searchPage
+                    else if ("GetGitHubBranchCommits" in request) branchAnswers.removeFirst()
                     else if ("GetGitHubPullRequest" in request) pullRequestAnswer
                     else if ("GetGitHubReviewThreads" in request) reviewThreadAnswers.removeFirst()
                     else if ("GetGitHubLaterReviewComments" in request)
