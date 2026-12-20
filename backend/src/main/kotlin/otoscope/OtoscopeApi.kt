@@ -1,6 +1,7 @@
 package otoscope
 
 import io.ktor.http.Parameters
+import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.NotFoundException
 import io.ktor.server.util.getOrFail
 import io.ktor.sse.ServerSentEvent
@@ -10,8 +11,12 @@ import kotlinx.serialization.json.Json
 import otoscope.api.model.ChangeListRemoved
 import otoscope.api.model.ChangeListUpdated
 import otoscope.api.model.GetChangeListResponse
+import otoscope.api.model.GetDiffResponse
 import otoscope.api.model.GetViewerResponse
 import otoscope.api.model.ListChangeListsResponse
+import otoscope.api.model.ViewKind
+import otoscope.repos.FileDiff
+import otoscope.repos.RepoCopies
 import otoscope.types.ChangeListId
 import otoscope.webhooks.ChangeBus
 import otoscope.webhooks.ChangeKind
@@ -31,6 +36,7 @@ class OtoscopeApi(
     private val github: GitHubApi,
     private val auth: GitHubAuth,
     private val bus: ChangeBus,
+    private val repoCopies: RepoCopies,
 ) {
     private val json = Json { explicitNulls = false }
 
@@ -47,18 +53,39 @@ class OtoscopeApi(
     }
 
     suspend fun getChangeList(user: UserTokens, parameters: Parameters): GetChangeListResponse {
-        val id =
-            ChangeListId(
-                parameters.getOrFail("owner"),
-                parameters.getOrFail("repo"),
-                parameters.getOrFail<Int>("changeListNumber"),
-            )
+        val id = changeListId(parameters)
         val details =
             github.fetchChangeList(user, id)
                 ?: throw NotFoundException("No CL ${id.owner}/${id.repo}#${id.number}")
         return GetChangeListResponse(
             summary = details.facts.toSummary(),
             descriptionHtml = details.descriptionHtml,
+        )
+    }
+
+    suspend fun getDiff(user: UserTokens, parameters: Parameters): GetDiffResponse {
+        val id = changeListId(parameters)
+        val view = viewKind(parameters)
+        if (view != ViewKind.WHOLE_PR)
+            throw BadRequestException("${view.value} isn't supported yet")
+        val baseBranch = github.fetchBaseBranch(user.accessToken, id)
+        val copy = repoCopies.fetchCopy(user.accessToken, id.owner, id.repo)
+        if (baseBranch == null || copy == null) {
+            throw NotFoundException("No CL ${id.owner}/${id.repo}#${id.number}")
+        }
+        copy.fetchPullRequest(id.number, baseBranch)
+        val head = "refs/pull/${id.number}/head"
+        // The branch is kept current by merging its base branch in, so the commit where they last
+        // joined leaves out what the base branch changed since the branch began.
+        val fileDiffs = copy.diff(from = copy.mergeBase(baseBranch, head), to = head)
+        return GetDiffResponse(
+            files =
+                fileDiffs.map { fileDiff ->
+                    val lineCount =
+                        if (fileDiff.binary || fileDiff.status == FileDiff.Status.DELETED) 0
+                        else copy.lineCount(head, fileDiff.path)
+                    fileDiff.toApi(lineCount)
+                },
         )
     }
 
@@ -102,5 +129,18 @@ class OtoscopeApi(
                 }
             }
         }
+    }
+
+    private fun changeListId(parameters: Parameters) =
+        ChangeListId(
+            parameters.getOrFail("owner"),
+            parameters.getOrFail("repo"),
+            parameters.getOrFail<Int>("changeListNumber"),
+        )
+
+    private fun viewKind(parameters: Parameters): ViewKind {
+        val name = parameters.getOrFail("view")
+        return ViewKind.entries.firstOrNull { it.value == name }
+            ?: throw BadRequestException("Not a view: $name")
     }
 }

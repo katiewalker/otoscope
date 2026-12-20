@@ -33,7 +33,13 @@ import otoscope.GitHubJson.pullRequest
 import otoscope.GitHubJson.repositoryPullRequest
 import otoscope.GitHubJson.review
 import otoscope.GitHubJson.searchPage
+import otoscope.api.model.GetDiffResponse
+import otoscope.api.model.Line
 import otoscope.api.model.ListChangeListsResponse
+import otoscope.api.model.Row
+import otoscope.repos.Git
+import otoscope.repos.LocalRepository
+import otoscope.repos.RepoCopies
 import otoscope.types.ChangeListId
 import otoscope.types.GitHubUser
 import otoscope.webhooks.ChangeBus
@@ -254,6 +260,80 @@ class AppTest {
         }
 
     @Test
+    fun `Answer GetDiff with only what the CL changed, leaving out what main changed since`() =
+        testApplication {
+            // main:  A --- B
+            //         \     \
+            // pr:      C --- D (merges main)
+            val remote = LocalRepository(Files.createTempDirectory("remote"))
+            remote.commit("Add files", mapOf("a.txt" to textOf("one", "two", "three")))
+            remote.branchCommit("pr", "Edit a", mapOf("a.txt" to textOf("one", "TWO", "three")))
+            remote.branchCommit("main", "Edit main", mapOf("m.txt" to textOf("from main")))
+            val head = remote.merge("pr", "main")
+            remote.git("update-ref", "refs/pull/7/head", head)
+            github.repositoryAnswer = """{"data":{"repository":{"nameWithOwner":"acme/widgets"}}}"""
+            github.baseBranchAnswer =
+                """{"data":{"repository":{"pullRequest":{"baseRefName":"main"}}}}"""
+            application {
+                otoscope(config(Files.createTempDirectory("otoscope")), github.http) {
+                    it.repoCopies(remote)
+                }
+            }
+            val cookie = signIn()
+
+            val response =
+                client.get(
+                    "/api/GetDiff?owner=acme&repo=widgets&changeListNumber=7&view=WHOLE_PR",
+                ) {
+                    header(HttpHeaders.Cookie, cookie)
+                }
+
+            assertEquals(HttpStatusCode.OK, response.status)
+            val diff = Json.decodeFromString<GetDiffResponse>(response.bodyAsText())
+            assertEquals(listOf("a.txt"), diff.files.map { it.path })
+            assertEquals(3, diff.files.single().lineCount)
+            assertEquals(
+                listOf(
+                    Row(changed = false, old = Line(1, "one"), new = Line(1, "one")),
+                    Row(changed = true, old = Line(2, "two"), new = Line(2, "TWO")),
+                    Row(changed = false, old = Line(3, "three"), new = Line(3, "three")),
+                ),
+                diff.files.single().hunks.single().rows,
+            )
+        }
+
+    @Test
+    fun `Answer 404 to GetDiff when GitHub can't find the CL or the user can't see it`() =
+        testApplication {
+            application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+            val cookie = signIn()
+
+            val status =
+                client
+                    .get("/api/GetDiff?owner=acme&repo=secret&changeListNumber=7&view=WHOLE_PR") {
+                        header(HttpHeaders.Cookie, cookie)
+                    }
+                    .status
+
+            assertEquals(HttpStatusCode.NotFound, status)
+        }
+
+    @Test
+    fun `Answer 400 to GetDiff when the view is missing, unknown or not supported yet`() =
+        testApplication {
+            application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
+            val cookie = signIn()
+            val cl = "owner=acme&repo=widgets&changeListNumber=7"
+
+            val statuses =
+                listOf("", "&view=SIDEWAYS", "&view=RANGE&from=a&to=b").map {
+                    client.get("/api/GetDiff?$cl$it") { header(HttpHeaders.Cookie, cookie) }.status
+                }
+
+            assertEquals(List(3) { HttpStatusCode.BadRequest }, statuses)
+        }
+
+    @Test
     fun `Refuse a webhook delivery that isn't signed with the webhook secret`() = testApplication {
         application { otoscope(config(Files.createTempDirectory("otoscope")), github.http) }
         val ping = """{"zen":"Keep it logically awesome."}"""
@@ -400,6 +480,20 @@ class AppTest {
 
     // Tests set up what this fake GitHub answers.
     private val github = FakeGitHub()
+
+    /**
+     * Copies [remote] instead of github.com. Git refuses a file:// remote's missing contents unless
+     * allowed.
+     */
+    private fun GitHubApi.repoCopies(remote: LocalRepository) =
+        RepoCopies(
+            Files.createTempDirectory("copies"),
+            this,
+            Git(mapOf("GIT_ALLOW_PROTOCOL" to "file")),
+            remoteUrl = { remote.url },
+        )
+
+    private fun textOf(vararg lines: String) = lines.joinToString(separator = "\n", postfix = "\n")
 
     private fun config(dir: Path) =
         Config(

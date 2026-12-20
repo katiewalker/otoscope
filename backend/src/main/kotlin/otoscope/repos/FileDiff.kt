@@ -1,10 +1,17 @@
 package otoscope.repos
 
+import otoscope.api.model.FileDiff as ApiFileDiff
+import otoscope.api.model.FileStatus
+import otoscope.api.model.Hunk as ApiHunk
+import otoscope.api.model.Line as ApiLine
+import otoscope.api.model.Row as ApiRow
+
 /**
  * One file's changes between two commits.
  *
  * ```
  * val fileDiffs = FileDiff.parse(rawOutput = gitDiffRaw, patchOutput = gitDiffPatch)
+ * val response = fileDiffs.first().toApi(lineCount = 120)
  * ```
  */
 data class FileDiff(
@@ -18,6 +25,22 @@ data class FileDiff(
     val deletions: Int,
     val hunks: List<Hunk>,
 ) {
+    /**
+     * The file as the API sends it, with each hunk laid out side by side. [lineCount] is how many
+     * lines the file has at the diff's later commit.
+     */
+    fun toApi(lineCount: Int) =
+        ApiFileDiff(
+            path = path,
+            oldPath = oldPath,
+            status = FileStatus.valueOf(status.name),
+            additions = additions,
+            deletions = deletions,
+            lineCount = lineCount,
+            binary = binary,
+            hunks = hunks.map { ApiHunk(it.toRows()) },
+        )
+
     enum class Status {
         ADDED,
         DELETED,
@@ -25,7 +48,48 @@ data class FileDiff(
         RENAMED,
     }
 
-    data class Hunk(val lines: List<Line>)
+    data class Hunk(val lines: List<Line>) {
+        /** Pairs each run of removed lines with the added lines that follow it. */
+        fun toRows(): List<ApiRow> {
+            val rows = mutableListOf<ApiRow>()
+            val removed = mutableListOf<Line>()
+            val added = mutableListOf<Line>()
+            fun addChangedRows() {
+                for (index in 0 until maxOf(removed.size, added.size)) {
+                    rows.add(
+                        ApiRow(
+                            changed = true,
+                            old = removed.getOrNull(index)?.toOldSide(),
+                            new = added.getOrNull(index)?.toNewSide(),
+                        ),
+                    )
+                }
+                removed.clear()
+                added.clear()
+            }
+            for (line in lines) {
+                when (line.kind) {
+                    Line.Kind.CONTEXT -> {
+                        addChangedRows()
+                        rows.add(
+                            ApiRow(
+                                changed = false,
+                                old = line.toOldSide(),
+                                new = line.toNewSide(),
+                            ),
+                        )
+                    }
+                    Line.Kind.REMOVED -> {
+                        if (added.isNotEmpty()) addChangedRows()
+                        removed.add(line)
+                    }
+                    Line.Kind.ADDED -> added.add(line)
+                }
+            }
+            addChangedRows()
+            return rows
+        }
+    }
 
     /** A line of a hunk. [oldNumber] is null for an added line, [newNumber] for a removed one. */
     data class Line(
@@ -34,6 +98,12 @@ data class FileDiff(
         val oldNumber: Int?,
         val newNumber: Int?,
     ) {
+        /** The line as the old side of a row shows it. Not for an added line. */
+        fun toOldSide() = ApiLine(number = checkNotNull(oldNumber), text = text)
+
+        /** The line as the new side of a row shows it. Not for a removed line. */
+        fun toNewSide() = ApiLine(number = checkNotNull(newNumber), text = text)
+
         enum class Kind {
             CONTEXT,
             ADDED,
