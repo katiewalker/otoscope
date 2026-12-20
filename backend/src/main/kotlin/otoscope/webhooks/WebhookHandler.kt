@@ -9,17 +9,21 @@ import org.slf4j.LoggerFactory
 import otoscope.GitHubApi
 import otoscope.GitHubAuth
 import otoscope.NotSignedIn
+import otoscope.SignIn
+import otoscope.repos.RepoCopies
 import otoscope.types.ChangeListId
 
 /**
  * Receives GitHub App webhooks. It acts on github_app_authorization (the user revoked otoscope),
- * and publishes changes to CLs that a signed-in user reviews on [bus].
+ * and publishes changes to CLs that a signed-in user reviews on [bus]. When someone pushes to such
+ * a CL, it first downloads the new commits into the repo copy, reading as that user.
  */
 class WebhookHandler(
     private val verifier: WebhookVerifier,
     private val auth: GitHubAuth,
     private val github: GitHubApi,
     private val bus: ChangeBus,
+    private val copies: RepoCopies,
 ) {
     private val log = LoggerFactory.getLogger(WebhookHandler::class.java)
     private val deliveries = DeliveryIds()
@@ -56,27 +60,62 @@ class WebhookHandler(
             }
         }
         ChangeListChange.fromWebhook(event, payload)?.let { change ->
-            if (isReviewedBySignedInUser(change.id)) {
-                bus.publish(change)
-            } else {
+            val reviewer = findSignedInReviewer(change.id)
+            if (reviewer == null) {
                 log.info("Dropped {} on {}: no signed-in user reviews it", change.kind, change.id)
+            } else {
+                if (change.kind == ChangeKind.PUSHED) {
+                    fetchPush(reviewer, change.id, payload)
+                }
+                bus.publish(change)
             }
         }
         return WebhookResult.ACCEPTED
     }
 
-    private suspend fun isReviewedBySignedInUser(id: ChangeListId): Boolean {
-        for (signIn in auth.signedInUsers()) {
-            val isReviewer =
-                try {
-                    auth.asUser(signIn) { github.fetchChangeList(it, id)?.facts?.userIsReviewer() }
-                } catch (exception: NotSignedIn) {
-                    log.info("Skipped user {}: {}", signIn.userId, exception.message)
-                    null
-                }
-            if (isReviewer == true) return true
+    private suspend fun findSignedInReviewer(id: ChangeListId): SignIn? =
+        auth.signedInUsers().firstOrNull { signIn ->
+            try {
+                auth.asUser(signIn) { github.fetchChangeList(it, id)?.facts?.userIsReviewer() } ==
+                    true
+            } catch (exception: NotSignedIn) {
+                log.info("Skipped user {}: {}", signIn.userId, exception.message)
+                false
+            }
         }
-        return false
+
+    /** Downloads the pushed commits, reading as [reader]. A failure is logged, not thrown. */
+    private suspend fun fetchPush(reader: SignIn, id: ChangeListId, payload: JsonObject) {
+        val baseBranch =
+            payload["pull_request"]
+                ?.jsonObject
+                ?.get("base")
+                ?.jsonObject
+                ?.get("ref")
+                ?.jsonPrimitive
+                ?.content
+        if (baseBranch == null) {
+            log.warn("Did not fetch the push to {}: the webhook has no base branch", id)
+            return
+        }
+        try {
+            val copy = auth.asUser(reader) { copies.fetchCopy(it.accessToken, id.owner, id.repo) }
+            if (copy == null) {
+                log.warn(
+                    "Did not fetch the push to {}: user {} can't see the repo",
+                    id,
+                    reader.userId,
+                )
+            } else {
+                copy.fetchPullRequest(id.number, baseBranch)
+                log.info("Fetched the push to {}", id)
+            }
+        } catch (exception: NotSignedIn) {
+            log.info("Did not fetch the push to {}: {}", id, exception.message)
+        } catch (exception: IllegalStateException) {
+            // git exited with an error, e.g. the app lacks the Contents permission.
+            log.error("Could not fetch the push to {}", id, exception)
+        }
     }
 
     private fun JsonObject.describe(): String {

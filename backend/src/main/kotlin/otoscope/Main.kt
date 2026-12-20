@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import otoscope.api.model.Error
+import otoscope.repos.RepoCopies
 import otoscope.webhooks.ChangeBus
 import otoscope.webhooks.WebhookHandler
 import otoscope.webhooks.WebhookResult
@@ -76,7 +77,9 @@ fun Application.otoscope(
     val github = GitHubApi(http)
     val auth = GitHubAuth(config, store, http, github)
     val api = OtoscopeApi(github, auth, changes)
-    val webhooks = WebhookHandler(WebhookVerifier(config.webhookSecret), auth, github, changes)
+    val copies = RepoCopies(config.dataDir.resolve("repos"), github)
+    val webhooks =
+        WebhookHandler(WebhookVerifier(config.webhookSecret), auth, github, changes, copies)
 
     install(CallLogging) { filter { !it.request.path().startsWith("/assets/") } }
     install(ContentNegotiation) {
